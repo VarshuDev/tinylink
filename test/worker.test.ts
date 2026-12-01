@@ -3145,4 +3145,265 @@ describe("TinyLink Worker", () => {
     expect(appJs).toContain("openDomainsModal");
     expect(appJs).toContain("openApiKeysModal");
   });
+
+  it("US-015: Cloudflare D1 telemetry dual-write & SQL analytics endpoint", async () => {
+    const clickRows: any[] = [];
+    const goalRows: any[] = [];
+    const sentinelRows: any[] = [];
+
+    const mockD1 = {
+      prepare(sql: string) {
+        let params: unknown[] = [];
+        const stmt = {
+          bind(...args: unknown[]) {
+            params = args;
+            return stmt;
+          },
+          async run() {
+            if (sql.includes("INSERT INTO click_events")) {
+              clickRows.push({
+                slug: params[0],
+                timestamp: params[1],
+                country: params[2],
+                device: params[3],
+                referrer: params[4],
+                destination: params[5],
+                split_label: params[6],
+              });
+            } else if (sql.includes("INSERT INTO goal_conversions")) {
+              goalRows.push({ slug: params[0], goal: params[1], ts: params[2] });
+            } else if (sql.includes("INSERT INTO sentinel_logs")) {
+              sentinelRows.push({
+                slug: params[0],
+                ok: params[1],
+                status: params[2],
+                latency_ms: params[3],
+                checked_at: params[4],
+              });
+            }
+            return { success: true };
+          },
+          async all() {
+            if (sql.includes("FROM click_events")) {
+              const filtered = sql.includes("WHERE LOWER(slug)")
+                ? clickRows.filter((r) => String(r.slug).toLowerCase() === String(params[0]).toLowerCase())
+                : clickRows;
+              return { results: [...filtered].reverse() };
+            }
+            if (sql.includes("FROM goal_conversions")) {
+              const filtered = sql.includes("WHERE LOWER(slug)")
+                ? goalRows.filter((r) => String(r.slug).toLowerCase() === String(params[0]).toLowerCase())
+                : goalRows;
+              const counts = new Map<string, number>();
+              for (const g of filtered) counts.set(g.goal, (counts.get(g.goal) || 0) + 1);
+              return {
+                results: Array.from(counts.entries()).map(([goal, count]) => ({ goal, count })),
+              };
+            }
+            if (sql.includes("FROM sentinel_logs")) {
+              return { results: [...sentinelRows].reverse() };
+            }
+            return { results: [] };
+          },
+        };
+        return stmt;
+      },
+    } as unknown as D1Database;
+
+    const env = makeEnv({ DB: mockD1 });
+    const { ctx, flush } = makeCtx();
+    const headers = { "Content-Type": "application/json", "X-Auth-Token": "test-secret-token" };
+
+    // 1. Shorten link & trigger redirect click
+    await worker.fetch!(
+      makeRequest("/api/shorten", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ url: "https://docs.example.com/v6", custom: "d1-track" }),
+      }),
+      env,
+      ctx
+    );
+
+    const clickRes = await worker.fetch!(
+      makeRequest("/d1-track", { headers: { "CF-IPCountry": "IN", "User-Agent": "Mozilla/5.0 (Linux; Android 14)" } }),
+      env,
+      ctx
+    );
+    expect(clickRes.status).toBe(302);
+    await flush();
+
+    // 2. Track conversion goal
+    await worker.fetch!(
+      makeRequest("/api/goals/track", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug: "d1-track", goal: "signup" }),
+      }),
+      env,
+      ctx
+    );
+    await flush();
+
+    // 3. Query /api/stream/clicks (reads from D1) & /api/telemetry/d1
+    const streamRes = await worker.fetch!(makeRequest("/api/stream/clicks?slug=d1-track", { headers }), env, ctx);
+    expect(streamRes.status).toBe(200);
+    const streamJson = (await streamRes.json()) as { ok: boolean; source: string; clicks: any[] };
+    expect(streamJson.source).toBe("d1");
+    expect(streamJson.clicks.length).toBe(1);
+    expect(streamJson.clicks[0].country).toBe("IN");
+
+    const d1Res = await worker.fetch!(makeRequest("/api/telemetry/d1?slug=d1-track", { headers }), env, ctx);
+    expect(d1Res.status).toBe(200);
+    const d1Data = (await d1Res.json()) as { ok: boolean; backend: string; recentClicks: any[]; goalTotals: any[] };
+    expect(d1Data.backend).toBe("d1");
+    expect(d1Data.recentClicks.length).toBe(1);
+    expect(d1Data.goalTotals[0]).toEqual({ goal: "signup", count: 1 });
+
+    // 4. Verify KV fallback works seamlessly when DB is undefined
+    const kvEnv = makeEnv();
+    const kvTelemetryRes = await worker.fetch!(makeRequest("/api/telemetry/d1", { headers }), kvEnv, ctx);
+    expect(kvTelemetryRes.status).toBe(200);
+    const kvTelemetry = (await kvTelemetryRes.json()) as { ok: boolean; backend: string };
+    expect(kvTelemetry.backend).toBe("kv");
+  });
+
+  it("US-016: real-time DNS-over-HTTPS verification for custom domains", async () => {
+    const env = makeEnv();
+    const { ctx } = makeCtx();
+    const headers = { "Content-Type": "application/json", "X-Auth-Token": "test-secret-token" };
+
+    await worker.fetch!(
+      makeRequest("/api/domains", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ domain: "tinylink.devs.li" }),
+      }),
+      env,
+      ctx
+    );
+
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const urlStr = typeof input === "string" ? input : input.toString();
+      if (urlStr.includes("cloudflare-dns.com/dns-query") && urlStr.includes("type=CNAME")) {
+        return new Response(
+          JSON.stringify({
+            Status: 0,
+            Answer: [{ type: 5, data: "tinylink-a6i.pages.dev." }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/dns-json" } }
+        );
+      }
+      return new Response("{}", { status: 404 });
+    }) as typeof fetch;
+
+    try {
+      const verifyRes = await worker.fetch!(
+        makeRequest("/api/domains/tinylink.devs.li/verify", { method: "POST", headers }),
+        env,
+        ctx
+      );
+      expect(verifyRes.status).toBe(200);
+      const verifyData = (await verifyRes.json()) as { ok: boolean; verified: boolean; domain: any; answers: any[] };
+      expect(verifyData.ok).toBe(true);
+      expect(verifyData.verified).toBe(true);
+      expect(verifyData.domain.dnsVerified).toBe(true);
+      expect(verifyData.domain.dnsRecordType).toBe("CNAME");
+      expect(verifyData.domain.dnsTarget).toBe("tinylink-a6i.pages.dev");
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    const appJsRes = await worker.fetch!(makeRequest("/assets/app.js"), env, ctx);
+    const appJs = await appJsRes.text();
+    expect(appJs).toContain("verify-domain-btn");
+  });
+
+  it("US-017: workspaces organization, live HTML OG extraction & hardened threat shield", async () => {
+    const env = makeEnv();
+    const { ctx } = makeCtx();
+    const headers = { "Content-Type": "application/json", "X-Auth-Token": "test-secret-token" };
+
+    // 1. Shorten links in distinct workspaces & verify workspace filtering
+    const c1 = await worker.fetch!(
+      makeRequest("/api/shorten", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ url: "https://acme.example.com/q1", custom: "acme-q1", workspace: "Client Acme" }),
+      }),
+      env,
+      ctx
+    );
+    expect(c1.status).toBe(200);
+    const c1Data = (await c1.json()) as { workspace: string };
+    expect(c1Data.workspace).toBe("Client Acme");
+
+    await worker.fetch!(
+      makeRequest("/api/shorten", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ url: "https://personal.example.com/blog", custom: "my-blog", workspace: "Personal" }),
+      }),
+      env,
+      ctx
+    );
+
+    const wsFilterRes = await worker.fetch!(
+      makeRequest("/api/list?workspace=Client%20Acme", { headers }),
+      env,
+      ctx
+    );
+    expect(wsFilterRes.status).toBe(200);
+    const wsFilterData = (await wsFilterRes.json()) as { urls: any[] };
+    expect(wsFilterData.urls.length).toBe(1);
+    expect(wsFilterData.urls[0].slug).toBe("acme-q1");
+
+    const wsSummaryRes = await worker.fetch!(makeRequest("/api/workspaces", { headers }), env, ctx);
+    expect(wsSummaryRes.status).toBe(200);
+    const wsSummary = (await wsSummaryRes.json()) as { ok: boolean; workspaces: any[] };
+    expect(wsSummary.workspaces.some((w) => w.name === "Client Acme" && w.count === 1)).toBe(true);
+
+    // 2. Hardened Threat Shield blocks disposable TLD credential phishing URLs
+    const threatRes = await worker.fetch!(
+      makeRequest("/api/shorten", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ url: "https://secure-wallet-login.tk/verify" }),
+      }),
+      env,
+      ctx
+    );
+    expect(threatRes.status).toBe(400);
+
+    // 3. Real HTML OG metadata extractor unescapes entities safely
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        '<html><head><meta property="og:title" content="Stripe &amp; Co Docs"><meta name="twitter:description" content="Fast payments API"></head></html>',
+        { status: 200, headers: { "Content-Type": "text/html" } }
+      )) as typeof fetch;
+    try {
+      const metaRes = await worker.fetch!(
+        makeRequest("/api/ai/metadata", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ url: "https://stripe.com/docs" }),
+        }),
+        env,
+        ctx
+      );
+      expect(metaRes.status).toBe(200);
+      const metaData = (await metaRes.json()) as { ogTitle: string; ogDescription: string };
+      expect(metaData.ogTitle).toContain("Stripe &amp; Co Docs");
+      expect(metaData.ogDescription).toBe("Fast payments API");
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    // 4. Dashboard UI includes workspace input & filter
+    const dashHtml = await (await worker.fetch!(makeRequest("/"), env, ctx)).text();
+    expect(dashHtml).toContain('id="workspaceInput"');
+    expect(dashHtml).toContain('id="workspaceFilterSelect"');
+  });
 });

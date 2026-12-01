@@ -2492,6 +2492,10 @@ export function renderDashboardHtml(authRequired: boolean): string {
                 <input type="text" id="tagsInput" class="adv-input mono" placeholder="work, docs, social">
               </div>
               <div class="adv-field">
+                <label for="workspaceInput" class="adv-label">Workspace / Folder</label>
+                <input type="text" id="workspaceInput" class="adv-input" maxlength="40" placeholder="e.g. Marketing, Client A, Personal">
+              </div>
+              <div class="adv-field">
                 <label for="maxClicksSelect" class="adv-label">Click Limit (Burn-after-read)</label>
                 <div style="display:flex;gap:8px;">
                   <select id="maxClicksSelect" class="sort-select" style="flex:1;min-height:38px;">
@@ -2790,6 +2794,10 @@ export function renderDashboardHtml(authRequired: boolean): string {
             <option value="oldest">Oldest</option>
           </select>
 
+          <select id="workspaceFilterSelect" class="sort-select" aria-label="Filter by workspace" hidden>
+            <option value="">All Workspaces</option>
+          </select>
+
           <select id="campaignFilterSelect" class="sort-select" aria-label="Filter by campaign" hidden>
             <option value="">All Campaigns</option>
           </select>
@@ -2983,6 +2991,7 @@ export const DASHBOARD_APP_JS = `(function() {
   var currentFilter = 'all';
   var currentTag = '';
   var currentCampaign = '';
+  var currentWorkspace = '';
   var currentSort = 'newest';
   var selectedSlugs = new Set();
   var bulkConfirming = false;
@@ -3044,6 +3053,7 @@ export const DASHBOARD_APP_JS = `(function() {
   var advDotUtm = document.getElementById('advDotUtm');
   var labelInput = document.getElementById('labelInput');
   var tagsInput = document.getElementById('tagsInput');
+  var workspaceInput = document.getElementById('workspaceInput');
   var maxClicksSelect = document.getElementById('maxClicksSelect');
   var maxClicksCustom = document.getElementById('maxClicksCustom');
   var linkPasswordInput = document.getElementById('linkPasswordInput');
@@ -3104,6 +3114,7 @@ export const DASHBOARD_APP_JS = `(function() {
   var clearSearchBtn = document.getElementById('clearSearchBtn');
   var statusFilterGroup = document.getElementById('statusFilterGroup');
   var sortSelect = document.getElementById('sortSelect');
+  var workspaceFilterSelect = document.getElementById('workspaceFilterSelect');
   var campaignFilterSelect = document.getElementById('campaignFilterSelect');
   var sentinelScanBtn = document.getElementById('sentinelScanBtn');
   var campaignModalBtn = document.getElementById('campaignModalBtn');
@@ -4122,6 +4133,7 @@ export const DASHBOARD_APP_JS = `(function() {
       expiresIn: expiresIn
     };
     if (labelInput.value.trim()) payload.label = labelInput.value.trim();
+    if (workspaceInput && workspaceInput.value.trim()) payload.workspace = workspaceInput.value.trim();
     if (tagsInput.value.trim()) payload.tags = tagsInput.value.trim();
     if (maxClicksVal !== null) payload.maxClicks = maxClicksVal;
     if (linkPasswordInput.value.length > 0) payload.password = linkPasswordInput.value;
@@ -4416,6 +4428,9 @@ export const DASHBOARD_APP_JS = `(function() {
       if (currentCampaign) {
         if (u.campaign !== currentCampaign && (!u.tags || u.tags.indexOf(currentCampaign) === -1)) return false;
       }
+      if (currentWorkspace) {
+        if ((u.workspace || 'Default') !== currentWorkspace) return false;
+      }
       if (currentTag) {
         if (!u.tags || u.tags.indexOf(currentTag) === -1) return false;
       }
@@ -4553,6 +4568,9 @@ export const DASHBOARD_APP_JS = `(function() {
     if (u.deepLink) {
       chips.push('<span class="meta-chip deep" title="Smart App Deep Linking">' + ICONS.mobile + '<span>App</span></span>');
     }
+    if (u.workspace) {
+      chips.push('<span class="meta-chip" title="Workspace: ' + escapeHtml(u.workspace) + '">' + escapeHtml(u.workspace) + '</span>');
+    }
     if (u.campaign) {
       chips.push('<span class="meta-chip camp" title="Campaign: ' + escapeHtml(u.campaign) + '">' + ICONS.link + '<span>' + escapeHtml(u.campaign) + '</span></span>');
     }
@@ -4597,6 +4615,27 @@ export const DASHBOARD_APP_JS = `(function() {
     }
   }
 
+  function renderWorkspaceFilterUI() {
+    if (!workspaceFilterSelect) return;
+    var spaces = {};
+    for (var i = 0; i < urls.length; i++) {
+      if (urls[i].workspace) {
+        spaces[urls[i].workspace] = (spaces[urls[i].workspace] || 0) + 1;
+      }
+    }
+    var keys = Object.keys(spaces).sort();
+    workspaceFilterSelect.hidden = keys.length === 0;
+    var prevVal = currentWorkspace;
+    var optHtml = '<option value="">All Workspaces</option>';
+    for (var k = 0; k < keys.length; k++) {
+      var wName = keys[k];
+      optHtml += '<option value="' + escapeHtml(wName) + '"' + (currentWorkspace === wName ? ' selected' : '') + '>' + escapeHtml(wName) + ' (' + spaces[wName] + ')</option>';
+    }
+    workspaceFilterSelect.innerHTML = optHtml;
+    workspaceFilterSelect.value = spaces[prevVal] ? prevVal : '';
+    if (prevVal && !spaces[prevVal]) currentWorkspace = '';
+  }
+
   function renderLinksView() {
     if (isLoading && !urls.length) {
       linksContainer.innerHTML =
@@ -4628,6 +4667,7 @@ export const DASHBOARD_APP_JS = `(function() {
 
     renderTagFilterBar();
     renderCampaignFilterUI();
+    renderWorkspaceFilterUI();
     syncBulkBar();
 
     var filtered = getProcessedLinks();
@@ -5399,15 +5439,22 @@ export const DASHBOARD_APP_JS = `(function() {
       domainsListHtml = '<div style="padding:16px;text-align:center;color:var(--text-muted);font-size:0.85rem;">No custom domains connected yet. Connect your personal brand or agency domain below.</div>';
     } else {
       domainsListHtml = '<div class="table-wrap" style="margin-top:10px;"><table class="links-table"><thead><tr>' +
-        '<th>Domain</th><th>Status</th><th>Root Redirect</th><th>Custom 404</th><th>Actions</th>' +
+        '<th>Domain</th><th>DNS Status</th><th>Root Redirect</th><th>Custom 404</th><th>Actions</th>' +
         '</tr></thead><tbody>' +
         domains.map(function(d) {
+          var dnsBadge = d.dnsVerified
+            ? '<span class="badge" style="background:rgba(34,197,94,0.15);color:var(--accent);font-size:0.75rem;">Verified (' + escapeHtml(d.dnsRecordType || 'DNS') + ')</span>' +
+              (d.dnsTarget ? '<div class="mono" style="font-size:0.7rem;color:var(--text-muted);margin-top:3px;">&rarr; ' + escapeHtml(d.dnsTarget) + '</div>' : '')
+            : '<span class="badge" style="background:rgba(245,158,11,0.15);color:var(--warning);font-size:0.75rem;">Unverified</span>';
           return '<tr>' +
             '<td class="mono" style="font-weight:600;color:var(--link);">' + escapeHtml(d.domain) + '</td>' +
-            '<td><span class="badge" style="background:rgba(34,197,94,0.15);color:var(--accent);font-size:0.75rem;">Active</span></td>' +
+            '<td>' + dnsBadge + '</td>' +
             '<td style="font-size:0.8rem;color:var(--text-muted);">' + (d.rootRedirect ? escapeHtml(d.rootRedirect) : '<span style="opacity:0.6;">Dashboard</span>') + '</td>' +
             '<td style="font-size:0.8rem;color:var(--text-muted);">' + (d.custom404Html ? '<span style="color:var(--accent);">Configured</span>' : '<span style="opacity:0.6;">Default</span>') + '</td>' +
-            '<td><button type="button" class="btn btn-ghost btn-sm delete-domain-btn" data-domain="' + escapeHtml(d.domain) + '" style="color:var(--danger);font-size:0.75rem;padding:2px 8px;">Disconnect</button></td>' +
+            '<td style="display:flex;gap:6px;flex-wrap:wrap;">' +
+              '<button type="button" class="btn btn-secondary btn-sm verify-domain-btn" data-domain="' + escapeHtml(d.domain) + '" style="font-size:0.75rem;padding:2px 8px;min-height:30px;">Verify DNS</button>' +
+              '<button type="button" class="btn btn-ghost btn-sm delete-domain-btn" data-domain="' + escapeHtml(d.domain) + '" style="color:var(--danger);font-size:0.75rem;padding:2px 8px;min-height:30px;">Disconnect</button>' +
+            '</td>' +
             '</tr>';
         }).join('') +
         '</tbody></table></div>';
@@ -5478,6 +5525,34 @@ export const DASHBOARD_APP_JS = `(function() {
         }
       });
     }
+
+    var verifyBtns = modalBody.querySelectorAll('.verify-domain-btn');
+    verifyBtns.forEach(function(btn) {
+      btn.addEventListener('click', async function() {
+        var domainToVerify = btn.getAttribute('data-domain');
+        if (!domainToVerify) return;
+        btn.disabled = true;
+        btn.textContent = 'Checking...';
+        try {
+          var res = await fetchWithAuth('/api/domains/' + encodeURIComponent(domainToVerify) + '/verify', {
+            method: 'POST'
+          });
+          if (res.ok) {
+            var vData = await res.json();
+            showToast(vData.verified ? 'DNS verified (' + (vData.domain.dnsRecordType || 'DNS') + ')' : 'No DNS record found yet', vData.verified ? 'success' : 'error');
+            openDomainsModal();
+          } else {
+            showToast('DNS verification failed', 'error');
+            btn.disabled = false;
+            btn.textContent = 'Verify DNS';
+          }
+        } catch {
+          showToast('Network error verifying DNS', 'error');
+          btn.disabled = false;
+          btn.textContent = 'Verify DNS';
+        }
+      });
+    });
 
     var delBtns = modalBody.querySelectorAll('.delete-domain-btn');
     delBtns.forEach(function(btn) {
@@ -6088,6 +6163,10 @@ export const DASHBOARD_APP_JS = `(function() {
                 '<input type="text" id="editTagsInput" class="adv-input mono" value="' + escapeHtml((data.tags || []).join(', ')) + '" placeholder="work, docs, social">' +
               '</div>' +
               '<div class="adv-field">' +
+                '<label for="editWorkspaceInput" class="adv-label">Workspace / Folder</label>' +
+                '<input type="text" id="editWorkspaceInput" class="adv-input" maxlength="40" value="' + escapeHtml(data.workspace || '') + '" placeholder="Default workspace">' +
+              '</div>' +
+              '<div class="adv-field">' +
                 '<label for="editExpirySelect" class="adv-label">Expiration</label>' +
                 '<select id="editExpirySelect" class="sort-select" style="width:100%;min-height:38px;">' +
                   '<option value="keep">Keep current (' + (data.expiresAt ? fmtDate(data.expiresAt) : 'Never') + ')</option>' +
@@ -6384,6 +6463,7 @@ export const DASHBOARD_APP_JS = `(function() {
       var editUrlInput = document.getElementById('editUrlInput');
       var editLabelInput = document.getElementById('editLabelInput');
       var editTagsInput = document.getElementById('editTagsInput');
+      var editWorkspaceInput = document.getElementById('editWorkspaceInput');
       var editExpirySelect = document.getElementById('editExpirySelect');
       var editMaxClicksInput = document.getElementById('editMaxClicksInput');
       var editPasswordMode = document.getElementById('editPasswordMode');
@@ -6507,6 +6587,7 @@ export const DASHBOARD_APP_JS = `(function() {
           expiresIn: nextExpiry,
           label: editLabelInput.value.trim() || null,
           tags: editTagsInput.value.trim(),
+          workspace: editWorkspaceInput ? (editWorkspaceInput.value.trim() || null) : null,
           maxClicks: nextMaxVal,
           ogTitle: editOgTitleInput.value.trim() || null,
           ogDescription: editOgDescInput.value.trim() || null,
@@ -7122,6 +7203,12 @@ export const DASHBOARD_APP_JS = `(function() {
   if (campaignFilterSelect) {
     campaignFilterSelect.addEventListener('change', function() {
       currentCampaign = campaignFilterSelect.value;
+      renderLinksView();
+    });
+  }
+  if (workspaceFilterSelect) {
+    workspaceFilterSelect.addEventListener('change', function() {
+      currentWorkspace = workspaceFilterSelect.value;
       renderLinksView();
     });
   }

@@ -43,6 +43,8 @@ export interface URLData {
   ctaOverlay?: CtaOverlayConfig | null;
   // v5.0 Features: Goals & Conversion Telemetry
   goals?: Record<string, number>;
+  // v6.0 Features: Workspaces / Folders
+  workspace?: string | null;
 }
 
 export interface PixelConfig {
@@ -162,6 +164,7 @@ export interface URLMetadata {
   autoFailover?: boolean;
   hasTimeRoutes?: boolean;
   hasCtaOverlay?: boolean;
+  workspace?: string | null;
 }
 
 export interface URLListEntry {
@@ -200,6 +203,8 @@ export interface URLListEntry {
   ctaOverlay?: CtaOverlayConfig | null;
   // v5.0 Features: Goals & Conversion Telemetry
   goals?: Record<string, number>;
+  // v6.0 Features: Workspaces / Folders
+  workspace?: string | null;
 }
 
 export interface TimelineBucket {
@@ -252,6 +257,8 @@ export interface AnalyticsResponse {
   ctaOverlay?: CtaOverlayConfig | null;
   // v5.0 Features: Goals & Conversion Telemetry
   goals?: Record<string, number>;
+  // v6.0 Features: Workspaces / Folders
+  workspace?: string | null;
 }
 
 export interface PixelConfig {
@@ -311,10 +318,12 @@ export interface ImportLinkInput {
   campaign?: string | null;
   expiredAction?: "message" | "redirect" | null;
   expiredUrl?: string | null;
+  workspace?: string | null;
 }
 
 export interface Env {
   URL_KV: KVNamespace;
+  DB?: D1Database;
   ADMIN_TOKEN?: string;
   ALLOW_PUBLIC_ADMIN?: string;
   ALLOWED_ORIGINS?: string;
@@ -458,6 +467,10 @@ export interface CustomDomainRecord {
   rootRedirect?: string | null;
   custom404Html?: string | null;
   status: "active" | "pending";
+  dnsVerified?: boolean;
+  dnsRecordType?: string | null;
+  dnsTarget?: string | null;
+  lastCheckedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

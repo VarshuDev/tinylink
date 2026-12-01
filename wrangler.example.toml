@@ -19,3 +19,14 @@ compatibility_flags = ["nodejs_compat"]
 [[kv_namespaces]]
 binding = "URL_KV"
 id = "your-kv-namespace-id"
+
+# Optional Cloudflare D1 database for SQL telemetry (click_events, goal_conversions, sentinel_logs):
+#   npx wrangler d1 create tinylink_telemetry
+#   npx wrangler d1 execute tinylink_telemetry --file=schema.sql --remote
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "tinylink_telemetry"
+# database_id = "your-d1-database-id"
+
+[triggers]
+crons = ["*/30 * * * *"]

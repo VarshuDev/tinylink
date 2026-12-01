@@ -32,3 +32,6 @@ jobs:
 
       - name: Run unit & worker tests
         run: npm test
+
+      - name: Verify Cloudflare Pages bundle build
+        run: npm run build:pages

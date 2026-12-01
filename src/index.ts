@@ -1,4 +1,3 @@
-import QRCode from "qrcode";
 import { DASHBOARD_APP_JS, renderDashboardHtml } from "./frontend";
 import {
   BIO_PAGE_JS,
@@ -19,6 +18,107 @@ import {
   renderPublicStatsPage,
   renderStatusPage,
 } from "./pages";
+import {
+  API_CSP,
+  AUTH_WINDOW_SECONDS,
+  BIO_HANDLE_RE,
+  CTA_OVERLAY_CSP,
+  HTML_CSP,
+  HTML_UNLOCK_CSP,
+  LINK_PASSWORD_WINDOW_SECONDS,
+  MAX_AUTH_FAILURES,
+  MAX_FORM_BODY_BYTES,
+  MAX_IMPORT_JSON_BYTES,
+  MAX_JSON_BODY_BYTES,
+  MAX_KV_META_BYTES,
+  MAX_LINK_PASSWORD_ATTEMPTS,
+  MAX_UNIQUE_STAT_KEYS,
+  MAX_URL_LENGTH,
+  MAX_WEBHOOK_URL_LENGTH,
+  PBKDF2_ITERATIONS,
+  PIXEL_BRIDGE_CSP,
+  RESERVED_BIO_HANDLES,
+  RESERVED_SLUGS,
+  SESSION_COOKIE_NAME,
+  SESSION_TTL_SECONDS,
+  SLUG_RE,
+  WEBHOOK_SETTINGS_KEY,
+  applySecurityHeaders,
+  authenticateApiRequest,
+  buildSessionSetCookieHeader,
+  bytesToHex,
+  computeIpHash,
+  constantTimeEqual,
+  corsHeadersFor,
+  deriveHmacKey,
+  err,
+  extractHeaderAdminToken,
+  generateApiKeyToken,
+  generateKeyId,
+  getClientIp,
+  getRequestOrigin,
+  hashApiKey,
+  hashPassword,
+  isAuthRequired,
+  isMisconfigured,
+  isSuspiciousThreatUrl,
+  json,
+  mintSessionCookieValue,
+  readBoundedJson,
+  readRateLimit,
+  recordRateLimitFailure,
+  resolveAllowedOrigin,
+  safeRedirect,
+  sha256Hex,
+  validateDestinationUrl,
+  validateExternalUrl,
+  verifyApiKey,
+  verifyCsrf,
+  verifyPassword,
+  verifySessionCookie,
+} from "./security";
+import {
+  aggregateTimeline,
+  computeExpiration,
+  decodeSlugParam,
+  detectAppDeepLink,
+  detectDevice,
+  detectOsCategory,
+  evaluateTimeRoute,
+  generateAiSuggestions,
+  generateBrandedQrSvg,
+  generateQR,
+  generateSlug,
+  getVisitorCountry,
+  hasAnyPixel,
+  isLinkExhausted,
+  isLinkExpired,
+  isLinkPending,
+  isMobileUserAgent,
+  isPreviewBot,
+  normalizeBioLeadCapture,
+  normalizeCampaign,
+  normalizeCtaOverlay,
+  normalizeDeviceRoutes,
+  normalizeExpiredAction,
+  normalizeGeoRoutes,
+  normalizeLabel,
+  normalizeOgText,
+  normalizePixelConfig,
+  normalizeSplitRoutes,
+  normalizeTags,
+  normalizeTimeRoutes,
+  normalizeWorkspace,
+  parseExpiryInput,
+  parseFallbackUrl,
+  parseMaxClicks,
+  parseReferrer,
+  parseScheduleInput,
+  pickSplitVariant,
+  resolveDestinationUrl,
+  trimBucketRecord,
+  trimTopRecord,
+} from "./utils";
 import type {
   AiMetadataResponse,
   AiSuggestResponse,
@@ -52,108 +152,35 @@ import type {
   WebhookDispatchPayload,
 } from "./types";
 
-// ─── Constants ────────────────────────────────────────────────────────────────
-
-export const RESERVED_SLUGS = new Set([
-  "api",
-  "assets",
-  "health",
-  "favicon.ico",
-  "robots.txt",
-  ".well-known",
-  "manifest.webmanifest",
-  "icon.svg",
-  "sw.js",
-  "stats",
-  "bio",
-  "p",
-]);
-
-export const BIO_HANDLE_RE = /^[a-zA-Z0-9_-]{2,30}$/;
-export const RESERVED_BIO_HANDLES = new Set([
-  "api",
-  "assets",
-  "health",
-  "stats",
-  "bio",
-  "p",
-  "admin",
-  "login",
-  "logout",
-  "robots.txt",
-  "favicon.ico",
-  ".well-known",
-]);
-
-const SLUG_RE = /^[a-zA-Z0-9_-]{2,50}$/;
-const MAX_AUTH_FAILURES = 10;
-const AUTH_WINDOW_SECONDS = 300;
-const MAX_LINK_PASSWORD_ATTEMPTS = 10;
-const LINK_PASSWORD_WINDOW_SECONDS = 300;
-const PBKDF2_ITERATIONS = 100_000;
-const SESSION_COOKIE_NAME = "tl_session";
-const SESSION_TTL_SECONDS = 86_400;
-const MAX_KV_META_BYTES = 980;
-const MAX_JSON_BODY_BYTES = 131_072;
-const MAX_IMPORT_JSON_BYTES = 262_144;
-const MAX_FORM_BODY_BYTES = 4096;
-const MAX_URL_LENGTH = 4096;
-const MAX_WEBHOOK_URL_LENGTH = 1024;
-const MAX_UNIQUE_STAT_KEYS = 100;
-const WEBHOOK_SETTINGS_KEY = "settings:webhooks";
-
-const HTML_CSP = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' data: blob:",
-  "connect-src 'self'",
-  "worker-src 'self'",
-  "manifest-src 'self'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "frame-ancestors 'none'",
-  "form-action 'self'",
-].join("; ");
-
-const HTML_UNLOCK_CSP = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' data: blob:",
-  "connect-src 'self'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "frame-ancestors 'none'",
-].join("; ");
-
-const API_CSP = "default-src 'none'; frame-ancestors 'none'";
-
-export const PIXEL_BRIDGE_CSP = [
-  "default-src 'self'",
-  "script-src 'self' https://connect.facebook.net https://www.googletagmanager.com https://analytics.tiktok.com https://snap.licdn.com https://static.ads-twitter.com",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https://www.facebook.com https://www.google-analytics.com https://analytics.google.com https://analytics.tiktok.com https://px.ads.linkedin.com https://analytics.twitter.com",
-  "connect-src 'self' https://www.facebook.com https://connect.facebook.net https://www.google-analytics.com https://analytics.google.com https://analytics.tiktok.com https://px.ads.linkedin.com https://analytics.twitter.com",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "frame-ancestors 'none'",
-].join("; ");
-
-export const CTA_OVERLAY_CSP = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https:",
-  "connect-src 'self'",
-  "frame-src * https: http:",
-  "object-src 'none'",
-  "base-uri 'self'",
-].join("; ");
+export {
+  BIO_HANDLE_RE,
+  CTA_OVERLAY_CSP,
+  PIXEL_BRIDGE_CSP,
+  RESERVED_BIO_HANDLES,
+  RESERVED_SLUGS,
+  detectAppDeepLink,
+  detectOsCategory,
+  evaluateTimeRoute,
+  generateAiSuggestions,
+  generateApiKeyToken,
+  generateBrandedQrSvg,
+  generateKeyId,
+  getRequestOrigin,
+  hasAnyPixel,
+  hashApiKey,
+  isMobileUserAgent,
+  isSuspiciousThreatUrl,
+  normalizeBioLeadCapture,
+  normalizeCampaign,
+  normalizeCtaOverlay,
+  normalizeExpiredAction,
+  normalizePixelConfig,
+  normalizeSplitRoutes,
+  normalizeTimeRoutes,
+  normalizeWorkspace,
+  pickSplitVariant,
+  resolveDestinationUrl,
+};
 
 const APP_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" rx="112" fill="#090D16"/>
@@ -271,647 +298,6 @@ function renderManifest(origin: string): string {
   );
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function isAuthRequired(env: Env): boolean {
-  return Boolean(env.ADMIN_TOKEN) || env.ALLOW_PUBLIC_ADMIN !== "true";
-}
-
-function isMisconfigured(env: Env): boolean {
-  return !env.ADMIN_TOKEN && env.ALLOW_PUBLIC_ADMIN !== "true";
-}
-
-function parseAllowedOrigins(env: Env): Set<string> {
-  const set = new Set<string>();
-  if (!env.ALLOWED_ORIGINS) return set;
-  for (const part of env.ALLOWED_ORIGINS.split(",")) {
-    const trimmed = part.trim();
-    if (!trimmed || trimmed === "*") continue;
-    try {
-      const parsed = new URL(trimmed);
-      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-        set.add(parsed.origin);
-      }
-    } catch {}
-  }
-  return set;
-}
-
-function resolveAllowedOrigin(req: Request, env: Env): { allowed: boolean; origin: string | null } {
-  const origin = req.headers.get("Origin");
-  if (!origin) return { allowed: true, origin: null };
-  try {
-    const parsedOrigin = new URL(origin).origin;
-    const reqOrigin = new URL(req.url).origin;
-    if (parsedOrigin === reqOrigin || parseAllowedOrigins(env).has(parsedOrigin)) {
-      return { allowed: true, origin: parsedOrigin };
-    }
-  } catch {}
-  return { allowed: false, origin };
-}
-
-function corsHeadersFor(req: Request, env: Env): Record<string, string> {
-  const headers: Record<string, string> = {
-    Vary: "Origin",
-  };
-  const resolved = resolveAllowedOrigin(req, env);
-  if (resolved.allowed && resolved.origin) {
-    headers["Access-Control-Allow-Origin"] = resolved.origin;
-    headers["Access-Control-Allow-Credentials"] = "true";
-    headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS";
-    headers["Access-Control-Allow-Headers"] = "Content-Type, X-Auth-Token, Authorization";
-  }
-  return headers;
-}
-
-function verifyCsrf(req: Request, env: Env): Response | null {
-  const method = req.method.toUpperCase();
-  if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
-    return null;
-  }
-
-  const originHeader = req.headers.get("Origin");
-  if (originHeader) {
-    const resolved = resolveAllowedOrigin(req, env);
-    if (!resolved.allowed) {
-      return err("Cross-origin request blocked by CSRF policy", 403);
-    }
-  }
-
-  const secFetchSite = req.headers.get("Sec-Fetch-Site")?.toLowerCase();
-  if (secFetchSite === "cross-site") {
-    if (!originHeader || !resolveAllowedOrigin(req, env).allowed) {
-      return err("Cross-site request blocked by CSRF policy", 403);
-    }
-  }
-
-  return null;
-}
-
-function json<T = unknown>(data: T, status = 200, extraHeaders: Record<string, string> = {}) {
-  return new Response(JSON.stringify(data, null, 2), {
-    status,
-    headers: { "Content-Type": "application/json", ...extraHeaders },
-  });
-}
-
-function err(msg: string, status = 400, extraHeaders: Record<string, string> = {}) {
-  return json({ error: msg }, status, extraHeaders);
-}
-
-function applySecurityHeaders(res: Response, req: Request, env: Env): Response {
-  const url = new URL(req.url);
-  const headers = new Headers(res.headers);
-  const contentType = (headers.get("Content-Type") || "").toLowerCase();
-  const isRedirect = res.status >= 300 && res.status < 400;
-  const isApi = url.pathname.startsWith("/api/");
-
-  if ((req as any)._rateLimitHeaders) {
-    for (const [k, v] of Object.entries((req as any)._rateLimitHeaders)) {
-      if (!headers.has(k)) headers.set(k, v as string);
-    }
-  }
-
-  headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-  if (url.protocol === "https:") {
-    headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
-  }
-
-  if (isApi) {
-    const cors = corsHeadersFor(req, env);
-    for (const [k, v] of Object.entries(cors)) {
-      if (!headers.has(k)) headers.set(k, v);
-    }
-    headers.set("X-Frame-Options", "DENY");
-    headers.set("Referrer-Policy", "no-referrer");
-    if (!headers.has("Content-Security-Policy")) {
-      headers.set("Content-Security-Policy", API_CSP);
-    }
-    if (!headers.has("Cache-Control")) {
-      headers.set("Cache-Control", "no-store");
-    }
-  } else if (contentType.includes("text/html")) {
-    headers.set("X-Frame-Options", "DENY");
-    headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-    if (!headers.has("Content-Security-Policy")) {
-      headers.set("Content-Security-Policy", HTML_CSP);
-    }
-  } else if (isRedirect) {
-    if (!headers.has("Referrer-Policy")) {
-      headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-    }
-    if (!headers.has("Cache-Control")) {
-      headers.set("Cache-Control", "no-store");
-    }
-  }
-
-  return new Response(res.body, {
-    status: res.status,
-    statusText: res.statusText,
-    headers,
-  });
-}
-
-export function getRequestOrigin(req: Request): string {
-  const url = new URL(req.url);
-  const forwardedHost = req.headers.get("X-Forwarded-Host")?.split(",")[0]?.trim();
-  const host = forwardedHost || req.headers.get("Host") || url.host;
-  const forwardedProto = req.headers.get("X-Forwarded-Proto")?.split(",")[0]?.trim();
-  const proto = forwardedProto || (url.protocol.replace(":", "") || "https");
-  return `${proto}://${host}`;
-}
-
-function safeRedirect(targetUrl: string, status: 302 | 303, cacheControl?: string): Response {
-  let parsed: URL;
-  try {
-    parsed = new URL(targetUrl);
-  } catch {
-    return err("Invalid redirect destination", 400);
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    return err("Blocked unsafe redirect scheme", 400);
-  }
-  return new Response(null, {
-    status,
-    headers: {
-      Location: parsed.toString(),
-      "Cache-Control": cacheControl || "no-store",
-      "Vary": "User-Agent",
-      "Referrer-Policy": "no-referrer-when-downgrade",
-    },
-  });
-}
-
-async function constantTimeEqual(a: string, b: string): Promise<boolean> {
-  const enc = new TextEncoder();
-  const keyMaterial = new Uint8Array(32);
-  crypto.getRandomValues(keyMaterial);
-  const key = await crypto.subtle.importKey(
-    "raw",
-    keyMaterial,
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  const [macA, macB] = await Promise.all([
-    crypto.subtle.sign("HMAC", key, enc.encode(a)),
-    crypto.subtle.sign("HMAC", key, enc.encode(b)),
-  ]);
-  const bytesA = new Uint8Array(macA);
-  const bytesB = new Uint8Array(macB);
-  let diff = a.length ^ b.length;
-  for (let i = 0; i < bytesA.length; i++) {
-    diff |= bytesA[i] ^ bytesB[i];
-  }
-  return diff === 0;
-}
-
-function bytesToHex(bytes: Uint8Array): string {
-  let out = "";
-  for (let i = 0; i < bytes.length; i++) {
-    out += bytes[i].toString(16).padStart(2, "0");
-  }
-  return out;
-}
-
-function hexToBytes(hex: string): Uint8Array | null {
-  if (hex.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(hex)) return null;
-  const out = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < hex.length; i += 2) {
-    out[i / 2] = parseInt(hex.slice(i, i + 2), 16);
-  }
-  return out;
-}
-
-function bytesToBase64Url(bytes: Uint8Array): string {
-  let bin = "";
-  for (let i = 0; i < bytes.length; i++) {
-    bin += String.fromCharCode(bytes[i]);
-  }
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-
-function base64UrlToBytes(input: string): Uint8Array | null {
-  if (!/^[A-Za-z0-9_-]+$/.test(input)) return null;
-  const padLen = (4 - (input.length % 4)) % 4;
-  const b64 = input.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat(padLen);
-  try {
-    const bin = atob(b64);
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) {
-      out[i] = bin.charCodeAt(i);
-    }
-    return out;
-  } catch {
-    return null;
-  }
-}
-
-async function sha256Hex(input: string): Promise<string> {
-  const data = new TextEncoder().encode(input);
-  const digest = await crypto.subtle.digest("SHA-256", data);
-  return bytesToHex(new Uint8Array(digest));
-}
-
-async function deriveHmacKey(secret: string, purpose: string): Promise<CryptoKey> {
-  const enc = new TextEncoder();
-  const rootKey = await crypto.subtle.importKey(
-    "raw",
-    enc.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  const derivedRaw = await crypto.subtle.sign("HMAC", rootKey, enc.encode(`tinylink:kdf:v1:${purpose}`));
-  return crypto.subtle.importKey(
-    "raw",
-    derivedRaw,
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign", "verify"]
-  );
-}
-
-async function computeIpHash(ip: string, env: Env): Promise<string> {
-  const secret = env.IP_HASH_SECRET || env.ADMIN_TOKEN;
-  if (secret) {
-    const hmacKey = await deriveHmacKey(secret, "ip-privacy-hash");
-    const sig = await crypto.subtle.sign("HMAC", hmacKey, new TextEncoder().encode(ip));
-    return bytesToHex(new Uint8Array(sig));
-  }
-  return sha256Hex(`public-fallback:${ip}`);
-}
-
-async function hashPassword(password: string): Promise<string> {
-  const salt = new Uint8Array(16);
-  crypto.getRandomValues(salt);
-  const baseKey = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(password),
-    "PBKDF2",
-    false,
-    ["deriveBits"]
-  );
-  const derived = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt, iterations: PBKDF2_ITERATIONS, hash: "SHA-256" },
-    baseKey,
-    256
-  );
-  return `v2:${PBKDF2_ITERATIONS}:${bytesToHex(salt)}:${bytesToHex(new Uint8Array(derived))}`;
-}
-
-async function verifyPassword(password: string, stored: string): Promise<boolean> {
-  const parts = stored.split(":");
-  if (parts.length === 4 && parts[0] === "v2") {
-    const iterations = Number(parts[1]);
-    const saltHex = parts[2];
-    const expectedHex = parts[3];
-    if (!Number.isInteger(iterations) || iterations < 1000 || iterations > PBKDF2_ITERATIONS) {
-      return false;
-    }
-    const salt = hexToBytes(saltHex);
-    if (!salt || !expectedHex) return false;
-    const baseKey = await crypto.subtle.importKey(
-      "raw",
-      new TextEncoder().encode(password),
-      "PBKDF2",
-      false,
-      ["deriveBits"]
-    );
-    const derived = await crypto.subtle.deriveBits(
-      { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
-      baseKey,
-      256
-    );
-    return constantTimeEqual(bytesToHex(new Uint8Array(derived)), expectedHex);
-  }
-
-  if (parts.length === 3 && parts[0] === "v1") {
-    const [, saltHex, expectedHex] = parts;
-    if (!saltHex || !expectedHex) return false;
-    const computedHex = await sha256Hex(`${saltHex}:${password}`);
-    return constantTimeEqual(computedHex, expectedHex);
-  }
-
-  return false;
-}
-
-function getClientIp(req: Request): string {
-  return req.headers.get("CF-Connecting-IP")?.trim() || "unknown";
-}
-
-function parseCookies(req: Request): Record<string, string> {
-  const raw = req.headers.get("Cookie");
-  if (!raw) return {};
-  const cookies: Record<string, string> = {};
-  for (const part of raw.split(";")) {
-    const eq = part.indexOf("=");
-    if (eq <= 0) continue;
-    const name = part.slice(0, eq).trim();
-    const val = part.slice(eq + 1).trim();
-    if (name) cookies[name] = val;
-  }
-  return cookies;
-}
-
-function buildSessionSetCookieHeader(req: Request, value: string, maxAgeSeconds: number): string {
-  const isHttps = new URL(req.url).protocol === "https:";
-  const parts = [
-    `${SESSION_COOKIE_NAME}=${value}`,
-    "HttpOnly",
-    "SameSite=Strict",
-    "Path=/api",
-    `Max-Age=${maxAgeSeconds}`,
-  ];
-  if (isHttps) {
-    parts.push("Secure");
-  }
-  return parts.join("; ");
-}
-
-async function mintSessionCookieValue(adminToken: string): Promise<string> {
-  const nowSec = Math.floor(Date.now() / 1000);
-  const expSec = nowSec + SESSION_TTL_SECONDS;
-  const payload = `${nowSec}.${expSec}`;
-  const hmacKey = await deriveHmacKey(adminToken, "admin-session-cookie");
-  const sig = await crypto.subtle.sign("HMAC", hmacKey, new TextEncoder().encode(payload));
-  return `v1.${payload}.${bytesToBase64Url(new Uint8Array(sig))}`;
-}
-
-async function verifySessionCookie(req: Request, env: Env): Promise<boolean> {
-  if (!env.ADMIN_TOKEN) return false;
-  const cookies = parseCookies(req);
-  const rawCookie = cookies[SESSION_COOKIE_NAME];
-  if (!rawCookie) return false;
-  const parts = rawCookie.split(".");
-  if (parts.length !== 4 || parts[0] !== "v1") return false;
-  const iatSec = Number(parts[1]);
-  const expSec = Number(parts[2]);
-  const sigBytes = base64UrlToBytes(parts[3]);
-  if (!Number.isInteger(iatSec) || !Number.isInteger(expSec) || !sigBytes) return false;
-  const nowSec = Math.floor(Date.now() / 1000);
-  if (nowSec > expSec || expSec - iatSec > SESSION_TTL_SECONDS) return false;
-  const hmacKey = await deriveHmacKey(env.ADMIN_TOKEN, "admin-session-cookie");
-  const payload = `${iatSec}.${expSec}`;
-  return crypto.subtle.verify("HMAC", hmacKey, sigBytes, new TextEncoder().encode(payload));
-}
-
-async function readRateLimit(
-  env: Env,
-  rlKey: string
-): Promise<{ count: number; resetAt: number } | null> {
-  try {
-    const raw = await env.URL_KV.get(rlKey);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { count?: number; resetAt?: number };
-    if (typeof parsed.count === "number" && typeof parsed.resetAt === "number") {
-      return { count: parsed.count, resetAt: parsed.resetAt };
-    }
-  } catch {}
-  return null;
-}
-
-async function recordRateLimitFailure(
-  env: Env,
-  rlKey: string,
-  rlRecord: { count: number; resetAt: number } | null,
-  windowSeconds: number
-): Promise<void> {
-  const now = Date.now();
-  const activeWindow = rlRecord && now < rlRecord.resetAt;
-  const nextCount = activeWindow ? rlRecord!.count + 1 : 1;
-  const nextResetAt = activeWindow ? rlRecord!.resetAt : now + windowSeconds * 1000;
-  try {
-    await env.URL_KV.put(
-      rlKey,
-      JSON.stringify({ count: nextCount, resetAt: nextResetAt }),
-      { expirationTtl: windowSeconds }
-    );
-  } catch {}
-}
-
-async function extractHeaderAdminToken(req: Request, env: Env): Promise<boolean> {
-  if (!env.ADMIN_TOKEN) return false;
-  const authHeader = req.headers.get("Authorization");
-  const bearerToken = authHeader?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
-  const token = req.headers.get("X-Auth-Token") || bearerToken;
-  if (!token) return false;
-  return constantTimeEqual(token, env.ADMIN_TOKEN);
-}
-
-async function readBoundedJson<T = unknown>(
-  req: Request,
-  maxBytes = MAX_JSON_BODY_BYTES
-): Promise<{ data?: T; error?: string; status?: number }> {
-  const cl = req.headers.get("Content-Length");
-  if (cl !== null) {
-    const parsedLen = Number(cl);
-    if (Number.isFinite(parsedLen) && parsedLen > maxBytes) {
-      return { error: "Request body too large", status: 413 };
-    }
-  }
-  let text: string;
-  try {
-    text = await req.text();
-  } catch {
-    return { error: "Unable to read request body", status: 400 };
-  }
-  if (new TextEncoder().encode(text).byteLength > maxBytes) {
-    return { error: "Request body too large", status: 413 };
-  }
-  if (!text.trim()) {
-    return { error: "Invalid JSON body", status: 400 };
-  }
-  try {
-    const data = JSON.parse(text) as T;
-    if (!data || typeof data !== "object" || Array.isArray(data)) {
-      return { error: "JSON body must be an object", status: 400 };
-    }
-    return { data };
-  } catch {
-    return { error: "Invalid JSON body", status: 400 };
-  }
-}
-
-export async function hashApiKey(token: string): Promise<string> {
-  const hashBuffer = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token.trim()));
-  return Array.from(new Uint8Array(hashBuffer))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-export function generateApiKeyToken(): string {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  const hex = Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-  return `tl_live_${hex}`;
-}
-
-export function generateKeyId(): string {
-  const bytes = new Uint8Array(8);
-  crypto.getRandomValues(bytes);
-  const hex = Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-  return `key_${hex}`;
-}
-
-interface ApiKeyVerificationResult {
-  ok: boolean;
-  apiKey?: ApiKeyRecord;
-  error?: string;
-  status?: number;
-  rateLimitHeaders?: Record<string, string>;
-}
-
-async function verifyApiKey(
-  token: string,
-  env: Env,
-  ctx: ExecutionContext,
-  requiredScope?: ApiKeyScope
-): Promise<ApiKeyVerificationResult> {
-  if (!token || !token.startsWith("tl_live_")) {
-    return { ok: false, error: "Invalid API key format", status: 401 };
-  }
-  const keyHash = await hashApiKey(token);
-  const raw = await env.URL_KV.get(`apikey:${keyHash}`);
-  if (!raw) {
-    return { ok: false, error: "Invalid or revoked API key", status: 401 };
-  }
-  let record: ApiKeyRecord;
-  try {
-    record = JSON.parse(raw);
-  } catch {
-    return { ok: false, error: "Corrupted API key record", status: 500 };
-  }
-
-  // Granular Scope check
-  if (requiredScope && (!record.scopes || !record.scopes.includes(requiredScope))) {
-    return {
-      ok: false,
-      error: `Forbidden: API key lacks required scope '${requiredScope}'`,
-      status: 403,
-    };
-  }
-
-  // Tiered Rate Limiting per key (record.rateLimit req/min, default 60)
-  const limit = record.rateLimit && record.rateLimit > 0 ? record.rateLimit : 60;
-  const currentMinute = Math.floor(Date.now() / 60000);
-  const windowKey = `rl:key:${record.id}:${currentMinute}`;
-  const currentRaw = await env.URL_KV.get(windowKey);
-  const currentCount = currentRaw ? parseInt(currentRaw, 10) : 0;
-  const remaining = Math.max(0, limit - currentCount - 1);
-  const resetSeconds = 60 - (Math.floor(Date.now() / 1000) % 60);
-
-  const rateLimitHeaders: Record<string, string> = {
-    "X-RateLimit-Limit": String(limit),
-    "X-RateLimit-Remaining": String(remaining),
-    "X-RateLimit-Reset": String(resetSeconds),
-  };
-
-  if (currentCount >= limit) {
-    return {
-      ok: false,
-      error: "Rate limit exceeded for API key",
-      status: 429,
-      rateLimitHeaders: {
-        ...rateLimitHeaders,
-        "Retry-After": String(resetSeconds),
-      },
-    };
-  }
-
-  ctx.waitUntil(
-    (async () => {
-      try {
-        await env.URL_KV.put(windowKey, String(currentCount + 1), { expirationTtl: 70 });
-        record.lastUsedAt = new Date().toISOString();
-        await env.URL_KV.put(`apikey:${keyHash}`, JSON.stringify(record));
-      } catch {}
-    })()
-  );
-
-  return { ok: true, apiKey: record, rateLimitHeaders };
-}
-
-interface AuthResult {
-  ok: boolean;
-  apiKey?: ApiKeyRecord;
-  response?: Response;
-}
-
-async function authenticateApiRequest(
-  req: Request,
-  env: Env,
-  ctx: ExecutionContext,
-  requiredScope?: ApiKeyScope
-): Promise<AuthResult> {
-  const authHeader = req.headers.get("Authorization");
-  const bearerMatch = authHeader?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
-  const apiKeyCandidate = req.headers.get("X-API-Key") || (bearerMatch?.startsWith("tl_live_") ? bearerMatch : null);
-
-  if (apiKeyCandidate) {
-    const keyRes = await verifyApiKey(apiKeyCandidate, env, ctx, requiredScope);
-    if (keyRes.rateLimitHeaders) {
-      (req as any)._rateLimitHeaders = keyRes.rateLimitHeaders;
-    }
-    if (!keyRes.ok) {
-      return {
-        ok: false,
-        response: err(keyRes.error || "Unauthorized", keyRes.status || 401, keyRes.rateLimitHeaders || {}),
-      };
-    }
-    return { ok: true, apiKey: keyRes.apiKey };
-  }
-
-  if (isMisconfigured(env)) {
-    return {
-      ok: false,
-      response: err(
-        "Server configuration incomplete: ADMIN_TOKEN secret is not configured.",
-        503
-      ),
-    };
-  }
-
-  if (!env.ADMIN_TOKEN) {
-    return { ok: true };
-  }
-
-  const ip = getClientIp(req);
-  const rlKey = `rl:${(await computeIpHash(ip, env)).slice(0, 16)}`;
-  const rlRecord = await readRateLimit(env, rlKey);
-  const now = Date.now();
-
-  if (rlRecord && rlRecord.count >= MAX_AUTH_FAILURES && now < rlRecord.resetAt) {
-    const retryAfter = Math.max(1, Math.ceil((rlRecord.resetAt - now) / 1000));
-    return {
-      ok: false,
-      response: err(
-        "Too many failed authentication attempts. Please try again later.",
-        429,
-        { "Retry-After": String(retryAfter) }
-      ),
-    };
-  }
-
-  const headerValid = await extractHeaderAdminToken(req, env);
-  const cookieValid = headerValid ? false : await verifySessionCookie(req, env);
-
-  if (headerValid || cookieValid) {
-    if (rlRecord) {
-      ctx.waitUntil(env.URL_KV.delete(rlKey));
-    }
-    return { ok: true };
-  }
-
-  await recordRateLimitFailure(env, rlKey, rlRecord, AUTH_WINDOW_SECONDS);
-  return { ok: false, response: err("Unauthorized", 401) };
-}
-
 async function handleAuthLogin(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   if (isMisconfigured(env)) {
     return err("Server configuration incomplete: ADMIN_TOKEN secret is not configured.", 503);
@@ -989,882 +375,6 @@ async function handleAuthSession(req: Request, env: Env): Promise<Response> {
   });
 }
 
-function generateSlug(len = 7): string {
-  const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
-  const arr = new Uint8Array(len);
-  crypto.getRandomValues(arr);
-  let out = "";
-  for (let i = 0; i < len; i++) out += chars[arr[i] % chars.length];
-  return out;
-}
-
-const PREVIEW_BOT_RE =
-  /slackbot|discordbot|whatsapp|telegrambot|twitterbot|facebookexternalhit|facebookcatalog|facebot|instagram|linkedinbot|pinterest|skypeuripreview|embedly|quora link preview|applebot|googlebot|bingbot|yandexbot|baiduspider|duckduckbot|petalbot|bytespider|tiktokbot|snapchat|redditbot|ahrefsbot|semrushbot|mj12bot|gptbot|claudebot|ccbot/i;
-
-function isPreviewBot(ua: string): boolean {
-  return PREVIEW_BOT_RE.test(ua);
-}
-
-function detectDevice(ua: string): string {
-  const low = ua.toLowerCase();
-  if (/tablet|ipad|playbook|silk/i.test(low)) return "tablet";
-  if (/mobile|android|iphone|ipod|blackberry|opera mini|windows phone/i.test(low))
-    return "mobile";
-  return "desktop";
-}
-
-export function detectOsCategory(ua: string): "ios" | "android" | "desktop" {
-  const low = ua.toLowerCase();
-  if (/iphone|ipad|ipod/i.test(low)) return "ios";
-  if (/android/i.test(low)) return "android";
-  return "desktop";
-}
-
-export function pickSplitVariant(splits: SplitRoute[]): { url: string; index: number } | null {
-  if (!splits || splits.length === 0) return null;
-  const total = splits.reduce((acc, s) => acc + (s.weight > 0 ? s.weight : 0), 0);
-  if (total <= 0) return { url: splits[0].url, index: 0 };
-  let rand = Math.random() * total;
-  for (let i = 0; i < splits.length; i++) {
-    const w = splits[i].weight > 0 ? splits[i].weight : 0;
-    if (rand < w) {
-      return { url: splits[i].url, index: i };
-    }
-    rand -= w;
-  }
-  return { url: splits[splits.length - 1].url, index: splits.length - 1 };
-}
-
-export function resolveDestinationUrl(
-  data: URLData,
-  country: string,
-  os: "ios" | "android" | "desktop",
-  req?: Request
-): { targetUrl: string; reason: "device" | "geo" | "split" | "fallback" | "time" | "default"; splitVariantUrl?: string } {
-  // Auto-failover if target destination is marked broken and autoFailover is enabled (or status >= 500) and fallbackUrl is set
-  if (
-    data.fallbackUrl &&
-    ((data.autoFailover && data.healthStatus && !data.healthStatus.ok) ||
-      (data.healthStatus && !data.healthStatus.ok && data.healthStatus.status >= 500))
-  ) {
-    return { targetUrl: data.fallbackUrl, reason: "fallback" };
-  }
-  // Smart Time-of-Day Routing
-  if (data.timeRoutes && data.timeRoutes.length > 0) {
-    const timeMatch = evaluateTimeRoute(data.timeRoutes, req);
-    if (timeMatch) {
-      return { targetUrl: timeMatch, reason: "time" };
-    }
-  }
-  if (data.deviceRoutes && data.deviceRoutes[os]?.trim()) {
-    return { targetUrl: data.deviceRoutes[os]!.trim(), reason: "device" };
-  }
-  const upperCountry = country.toUpperCase();
-  if (data.geoRoutes && data.geoRoutes[upperCountry]?.trim()) {
-    return { targetUrl: data.geoRoutes[upperCountry]!.trim(), reason: "geo" };
-  }
-  if (data.splits && data.splits.length > 0) {
-    const chosen = pickSplitVariant(data.splits);
-    if (chosen) {
-      return { targetUrl: chosen.url, reason: "split", splitVariantUrl: chosen.url };
-    }
-  }
-  return { targetUrl: data.originalUrl, reason: "default" };
-}
-
-function parseReferrer(referer: string | null): string {
-  if (!referer) return "direct";
-  try {
-    const host = new URL(referer).hostname.trim().toLowerCase().slice(0, 100);
-    return host || "direct";
-  } catch {
-    return "direct";
-  }
-}
-
-function getVisitorCountry(req: Request): string {
-  const cf = (req as Request & { cf?: { country?: unknown } }).cf;
-  if (cf && typeof cf.country === "string" && cf.country.trim()) {
-    return cf.country.trim().toUpperCase();
-  }
-  const header = req.headers.get("CF-IPCountry") || req.headers.get("X-Country");
-  if (header && header.trim()) {
-    return header.trim().toUpperCase();
-  }
-  return "Unknown";
-}
-
-function computeExpiration(days: number | null): string | null {
-  if (days === null || days === 0) return null;
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return d.toISOString();
-}
-
-function parseExpiryInput(input: string | undefined): number | null {
-  if (!input || input === "never") return null;
-  const val = parseInt(input, 10);
-  if (isNaN(val) || val < 1) return null;
-  return val;
-}
-
-function decodeSlugParam(rawSlug: string): string | null {
-  try {
-    const decoded = decodeURIComponent(rawSlug).trim();
-    return decoded || null;
-  } catch {
-    return null;
-  }
-}
-
-function parseIpv4Uint32(hostname: string): number | null {
-  const parts = hostname.split(".");
-  if (parts.length !== 4) return null;
-  let value = 0;
-  for (const part of parts) {
-    if (!/^(0|[1-9]\d{0,2})$/.test(part)) return null;
-    const octet = Number(part);
-    if (octet < 0 || octet > 255) return null;
-    value = ((value << 8) | octet) >>> 0;
-  }
-  return value;
-}
-
-function isDisallowedIpv4Uint32(ip: number): boolean {
-  const a = (ip >>> 24) & 0xff;
-  const b = (ip >>> 16) & 0xff;
-  if (a === 0) return true; // 0.0.0.0/8
-  if (a === 10) return true; // 10.0.0.0/8
-  if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 (CGNAT)
-  if (a === 127) return true; // 127.0.0.0/8 (loopback)
-  if (a === 169 && b === 254) return true; // 169.254.0.0/16 (link-local & metadata)
-  if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12 (RFC 1918)
-  if (a === 192 && b === 0 && ((ip >>> 8) & 0xff) === 0) return true; // 192.0.0.0/24
-  if (a === 192 && b === 168) return true; // 192.168.0.0/16 (RFC 1918)
-  if (a === 198 && (b === 18 || b === 19)) return true; // 198.18.0.0/15 (benchmark)
-  if (a >= 224) return true; // 224.0.0.0/4 multicast + 240.0.0.0/4 reserved + 255.255.255.255
-  return false;
-}
-
-function parseIpv6Hextets(rawHost: string): number[] | null {
-  const inner = rawHost.startsWith("[") && rawHost.endsWith("]") ? rawHost.slice(1, -1) : rawHost;
-  const zoneIdx = inner.indexOf("%");
-  const clean = (zoneIdx >= 0 ? inner.slice(0, zoneIdx) : inner).toLowerCase();
-  if (!clean.includes(":")) return null;
-
-  const doubleColonParts = clean.split("::");
-  if (doubleColonParts.length > 2) return null;
-
-  const parseSide = (side: string, allowIpv4Tail: boolean): number[] | null => {
-    if (!side) return [];
-    const tokens = side.split(":");
-    const out: number[] = [];
-    for (let i = 0; i < tokens.length; i++) {
-      const tok = tokens[i];
-      if (!tok) return null;
-      if (allowIpv4Tail && i === tokens.length - 1 && tok.includes(".")) {
-        const v4 = parseIpv4Uint32(tok);
-        if (v4 === null) return null;
-        out.push((v4 >>> 16) & 0xffff, v4 & 0xffff);
-      } else {
-        if (!/^[0-9a-f]{1,4}$/.test(tok)) return null;
-        out.push(parseInt(tok, 16));
-      }
-    }
-    return out;
-  };
-
-  if (doubleColonParts.length === 1) {
-    const full = parseSide(doubleColonParts[0], true);
-    return full && full.length === 8 ? full : null;
-  }
-
-  const left = parseSide(doubleColonParts[0], false);
-  const right = parseSide(doubleColonParts[1], true);
-  if (!left || !right) return null;
-  const missing = 8 - (left.length + right.length);
-  if (missing < 1) return null;
-  return [...left, ...new Array(missing).fill(0), ...right];
-}
-
-function isDisallowedIpv6(hextets: number[]): boolean {
-  const isAllZeroPrefix = (count: number) => hextets.slice(0, count).every((h) => h === 0);
-
-  // ::/128 unspecified and ::1/128 loopback
-  if (isAllZeroPrefix(7) && (hextets[7] === 0 || hextets[7] === 1)) return true;
-
-  // ::ffff:0:0/96 IPv4-mapped IPv6
-  if (isAllZeroPrefix(5) && hextets[5] === 0xffff) {
-    const v4 = ((hextets[6] << 16) | hextets[7]) >>> 0;
-    return isDisallowedIpv4Uint32(v4);
-  }
-
-  // 64:ff9b::/96 and 64:ff9b:1::/48 NAT64 translation prefixes
-  if (hextets[0] === 0x0064 && hextets[1] === 0xff9b && hextets[2] <= 1 && isAllZeroPrefix(6) === false) {
-    if (isAllZeroPrefix(4) || (hextets[1] === 0xff9b && hextets[2] === 0 && hextets[3] === 0 && hextets[4] === 0 && hextets[5] === 0)) {
-      const v4 = ((hextets[6] << 16) | hextets[7]) >>> 0;
-      if (isDisallowedIpv4Uint32(v4)) return true;
-    }
-  }
-
-  // 100::/64 discard-only
-  if (hextets[0] === 0x0100 && hextets[1] === 0 && hextets[2] === 0 && hextets[3] === 0) return true;
-
-  // fc00::/7 Unique Local Address (includes fd00:ec2::254 metadata)
-  if ((hextets[0] & 0xfe00) === 0xfc00) return true;
-
-  // fe80::/10 Link-Local
-  if ((hextets[0] & 0xffc0) === 0xfe80) return true;
-
-  // ff00::/8 Multicast
-  if ((hextets[0] & 0xff00) === 0xff00) return true;
-
-  return false;
-}
-
-function validateExternalUrl(
-  rawUrl: string | undefined,
-  reqUrl: string,
-  opts: { requireHttps?: boolean; maxLength?: number } = {}
-): { url?: string; error?: string } {
-  const maxLength = opts.maxLength ?? MAX_URL_LENGTH;
-  const url = rawUrl?.trim();
-  if (!url) return { error: "Missing URL" };
-  if (url.length > maxLength) {
-    return { error: `URL exceeds maximum length of ${maxLength} characters` };
-  }
-  if (/[\u0000-\u001F\u007F]/.test(url)) {
-    return { error: "URL contains invalid control characters" };
-  }
-
-  let parsedUrl: URL;
-  try {
-    parsedUrl = new URL(url);
-  } catch {
-    return { error: "Invalid URL format" };
-  }
-
-  if (opts.requireHttps) {
-    if (parsedUrl.protocol !== "https:") {
-      return { error: "URL must start with https://" };
-    }
-  } else if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
-    return { error: "URL must start with http:// or https://" };
-  }
-
-  if (parsedUrl.username || parsedUrl.password) {
-    return { error: "URLs must not embed credentials" };
-  }
-
-  const requestHost = new URL(reqUrl).host.toLowerCase();
-  const targetHost = parsedUrl.host.toLowerCase();
-  const targetHostname = parsedUrl.hostname.toLowerCase().replace(/\.+$/, "");
-  if (!targetHostname) {
-    return { error: "Invalid URL hostname" };
-  }
-  if (targetHost === requestHost) {
-    return { error: "Cannot shorten or route a URL pointing to this shortener host" };
-  }
-  if (
-    targetHostname === "localhost" ||
-    targetHostname.endsWith(".localhost") ||
-    targetHostname.endsWith(".local") ||
-    targetHostname.endsWith(".internal") ||
-    targetHostname.endsWith(".arpa")
-  ) {
-    return { error: "Private, internal, or localhost URLs are not allowed" };
-  }
-
-  if (targetHostname.startsWith("[") && targetHostname.endsWith("]")) {
-    const hextets = parseIpv6Hextets(targetHostname);
-    if (!hextets || isDisallowedIpv6(hextets)) {
-      return { error: "Private, loopback, or reserved IPv6 destinations are not allowed" };
-    }
-    return { url };
-  }
-
-  const ipv4 = parseIpv4Uint32(targetHostname);
-  if (ipv4 !== null) {
-    if (isDisallowedIpv4Uint32(ipv4)) {
-      return { error: "Private, loopback, link-local, or reserved IPv4 destinations are not allowed" };
-    }
-    return { url };
-  }
-
-  if (/^(?:\d+|0x[0-9a-f]+)(?:\.(?:\d+|0x[0-9a-f]+)){0,3}$/i.test(targetHostname)) {
-    return { error: "Encoded or non-standard numeric IP hosts are not allowed" };
-  }
-
-  if (!targetHostname.includes(".")) {
-    return { error: "Single-label or unqualified internal hostnames are not allowed" };
-  }
-
-  return { url };
-}
-
-export function isSuspiciousThreatUrl(targetUrl: string): { threat: boolean; reason?: string } {
-  try {
-    const parsed = new URL(targetUrl);
-    const host = parsed.hostname.toLowerCase();
-    const pathname = parsed.pathname.toLowerCase();
-    const full = `${host}${pathname}`;
-
-    // 1. Phishing & credential harvesting keywords
-    const highRiskPhrases = [
-      "login-verify",
-      "account-update",
-      "secure-banking-auth",
-      "paypal-verify",
-      "appleid-reset",
-      "microsoft-online-login",
-      "crypto-airdrop-claim",
-      "free-giftcard-generator",
-      "banking-confirm",
-      "recover-wallet-seed",
-      "discord-nitro-free",
-      "steam-community-trade-verify",
-    ];
-
-    for (const phrase of highRiskPhrases) {
-      if (full.includes(phrase)) {
-        return { threat: true, reason: `Destination URL flagged as deceptive: contains suspicious phrase '${phrase}'` };
-      }
-    }
-
-    // 2. Punycode / IDN spoofing check (e.g. xn-- domains mimicking brands)
-    if (host.startsWith("xn--") || host.includes(".xn--")) {
-      const suspiciousBrands = ["paypal", "apple", "google", "bank", "crypto", "amazon", "microsoft"];
-      for (const brand of suspiciousBrands) {
-        if (full.includes(brand)) {
-          return { threat: true, reason: "Destination URL flagged as potential punycode brand spoofing" };
-        }
-      }
-    }
-
-    // 3. Multi-level subdomains spoofing recognizable brands on disposable domains
-    const parts = host.split(".");
-    if (parts.length >= 4) {
-      const brandSpoofs = ["paypal", "chase", "bankofamerica", "wellsfargo", "coinbase", "binance", "metamask"];
-      const prefix = parts.slice(0, parts.length - 2).join(".");
-      for (const brand of brandSpoofs) {
-        if (prefix.includes(brand)) {
-          return { threat: true, reason: `Destination URL flagged as deceptive brand spoofing for '${brand}'` };
-        }
-      }
-    }
-
-    return { threat: false };
-  } catch {
-    return { threat: false };
-  }
-}
-
-function validateDestinationUrl(rawUrl: string | undefined, reqUrl: string): { url?: string; error?: string } {
-  if (!rawUrl || !rawUrl.trim()) return { error: "Missing 'url' field" };
-  const res = validateExternalUrl(rawUrl, reqUrl, { requireHttps: false, maxLength: MAX_URL_LENGTH });
-  if (res.error || !res.url) return res;
-
-  const threat = isSuspiciousThreatUrl(res.url);
-  if (threat.threat) {
-    return { error: threat.reason || "Destination URL flagged as potentially malicious or deceptive" };
-  }
-  return res;
-}
-
-function normalizeLabel(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
-  const trimmed = raw.trim().slice(0, 60);
-  return trimmed || null;
-}
-
-function normalizeTags(raw: unknown): string[] {
-  let items: string[] = [];
-  if (Array.isArray(raw)) {
-    items = raw.map((x) => (typeof x === "string" ? x : ""));
-  } else if (typeof raw === "string") {
-    items = raw.split(",");
-  }
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const item of items) {
-    const clean = item.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 24);
-    if (clean && !seen.has(clean)) {
-      seen.add(clean);
-      out.push(clean);
-      if (out.length >= 5) break;
-    }
-  }
-  return out;
-}
-
-function parseMaxClicks(raw: unknown): { value: number | null; error?: string } {
-  if (raw === undefined || raw === null || raw === "" || raw === 0 || raw === "0" || raw === "unlimited") {
-    return { value: null };
-  }
-  const num = typeof raw === "number" ? raw : Number(String(raw).trim());
-  if (!Number.isInteger(num) || num < 1 || num > 1_000_000) {
-    return { value: null, error: "Max clicks must be a whole number between 1 and 1,000,000" };
-  }
-  return { value: num };
-}
-
-function parseScheduleInput(raw: unknown): { value: string | null; error?: string } {
-  if (raw === undefined || raw === null || raw === "") return { value: null };
-  if (typeof raw !== "string") return { value: null, error: "Invalid schedule format" };
-  const trimmed = raw.trim();
-  if (!trimmed) return { value: null };
-  const parsed = new Date(trimmed);
-  if (isNaN(parsed.getTime())) {
-    return { value: null, error: "Invalid schedule date/time format (use ISO 8601 or YYYY-MM-DDTHH:mm)" };
-  }
-  return { value: parsed.toISOString() };
-}
-
-function parseFallbackUrl(raw: unknown, reqUrl: string): { url: string | null; error?: string } {
-  if (raw === undefined || raw === null || raw === "") return { url: null };
-  if (typeof raw !== "string" || !raw.trim()) return { url: null };
-  const valid = validateDestinationUrl(raw, reqUrl);
-  if (valid.error || !valid.url) {
-    return { url: null, error: `Fallback URL: ${valid.error || "Invalid URL"}` };
-  }
-  return { url: valid.url };
-}
-
-function normalizeGeoRoutes(
-  raw: unknown,
-  reqUrl: string
-): { routes: Record<string, string>; error?: string } {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return { routes: {} };
-  }
-  const routes: Record<string, string> = {};
-  const entries = Object.entries(raw as Record<string, unknown>);
-  if (entries.length > 30) {
-    return { routes: {}, error: "Geo routes limit is 30 countries" };
-  }
-  for (const [key, val] of entries) {
-    const code = key.trim().toUpperCase();
-    if (!/^[A-Z]{2}$/.test(code)) {
-      return { routes: {}, error: `Invalid country code: '${key}' (must be 2-letter ISO code like US, IN, GB)` };
-    }
-    if (typeof val !== "string" || !val.trim()) continue;
-    const valid = validateDestinationUrl(val, reqUrl);
-    if (valid.error || !valid.url) {
-      return { routes: {}, error: `Geo route [${code}]: ${valid.error || "Invalid URL"}` };
-    }
-    routes[code] = valid.url;
-  }
-  return { routes };
-}
-
-function normalizeDeviceRoutes(
-  raw: unknown,
-  reqUrl: string
-): { routes: { ios?: string | null; android?: string | null; desktop?: string | null }; error?: string } {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return { routes: {} };
-  }
-  const rec = raw as Record<string, unknown>;
-  const routes: { ios?: string | null; android?: string | null; desktop?: string | null } = {};
-
-  for (const deviceKey of ["ios", "android", "desktop"] as const) {
-    const val = rec[deviceKey];
-    if (typeof val === "string" && val.trim()) {
-      const valid = validateDestinationUrl(val, reqUrl);
-      if (valid.error || !valid.url) {
-        return { routes: {}, error: `Device route [${deviceKey}]: ${valid.error || "Invalid URL"}` };
-      }
-      routes[deviceKey] = valid.url;
-    }
-  }
-  return { routes };
-}
-
-export function normalizeSplitRoutes(
-  raw: unknown,
-  reqUrl: string
-): { splits: SplitRoute[]; error?: string } {
-  if (raw === null || raw === undefined) {
-    return { splits: [] };
-  }
-  if (!Array.isArray(raw)) {
-    return { splits: [], error: "Split routes must be an array of { url, weight, label? }" };
-  }
-  if (raw.length === 0) {
-    return { splits: [] };
-  }
-  if (raw.length > 5) {
-    return { splits: [], error: "A maximum of 5 split variants is supported" };
-  }
-  const result: SplitRoute[] = [];
-  let totalWeight = 0;
-  for (let i = 0; i < raw.length; i++) {
-    const item = raw[i];
-    if (!item || typeof item !== "object") {
-      return { splits: [], error: `Split variant #${i + 1} must be an object` };
-    }
-    const rec = item as Record<string, unknown>;
-    if (typeof rec.url !== "string" || !rec.url.trim()) {
-      return { splits: [], error: `Split variant #${i + 1} is missing a destination URL` };
-    }
-    const valid = validateDestinationUrl(rec.url, reqUrl);
-    if (valid.error || !valid.url) {
-      return { splits: [], error: `Split variant #${i + 1}: ${valid.error || "Invalid URL"}` };
-    }
-    const weightNum = Number(rec.weight);
-    if (!Number.isFinite(weightNum) || weightNum <= 0 || weightNum > 100) {
-      return { splits: [], error: `Split variant #${i + 1} weight must be between 1% and 100%` };
-    }
-    const label = typeof rec.label === "string" ? rec.label.trim().slice(0, 40) : null;
-    result.push({
-      url: valid.url,
-      weight: Math.round(weightNum),
-      label: label || undefined,
-    });
-    totalWeight += Math.round(weightNum);
-  }
-  if (totalWeight !== 100) {
-    return { splits: [], error: `Total split weight must equal 100% (currently ${totalWeight}%)` };
-  }
-  return { splits: result };
-}
-
-function normalizeOgText(raw: unknown, maxLen: number): string | null {
-  if (typeof raw !== "string") return null;
-  const trimmed = raw.trim().slice(0, maxLen);
-  return trimmed || null;
-}
-
-export interface AppDeepLinkTarget {
-  app: string;
-  scheme: string;
-}
-
-export function isMobileUserAgent(ua: string): boolean {
-  return /Android|iPhone|iPad|iPod|Mobile|webOS/i.test(ua);
-}
-
-export function detectAppDeepLink(urlStr: string): AppDeepLinkTarget | null {
-  try {
-    const u = new URL(urlStr);
-    const host = u.hostname.toLowerCase();
-    const path = u.pathname;
-
-    // YouTube
-    if (host.includes("youtube.com") || host.includes("youtu.be")) {
-      let videoId: string | null = null;
-      if (host.includes("youtu.be")) {
-        videoId = path.slice(1).split("/")[0] || null;
-      } else if (path.startsWith("/watch")) {
-        videoId = u.searchParams.get("v");
-      } else if (path.startsWith("/shorts/")) {
-        videoId = path.replace("/shorts/", "").split("/")[0] || null;
-      }
-      if (videoId) {
-        return { app: "YouTube", scheme: `vnd.youtube:${videoId}` };
-      }
-      return { app: "YouTube", scheme: `vnd.youtube://${host}${path}${u.search}` };
-    }
-
-    // Spotify
-    if (host.includes("spotify.com")) {
-      const parts = path.split("/").filter(Boolean);
-      if (parts.length >= 2 && ["track", "album", "playlist", "artist", "show", "episode"].includes(parts[0])) {
-        return { app: "Spotify", scheme: `spotify:${parts[0]}:${parts[1]}` };
-      }
-      return { app: "Spotify", scheme: `spotify://${host}${path}` };
-    }
-
-    // Twitter / X
-    if (host.includes("twitter.com") || host.includes("x.com")) {
-      const parts = path.split("/").filter(Boolean);
-      if (parts.length >= 3 && parts[1] === "status") {
-        return { app: "X / Twitter", scheme: `twitter://status?id=${parts[2]}` };
-      }
-      if (parts.length === 1 && !["home", "explore", "notifications", "messages"].includes(parts[0])) {
-        return { app: "X / Twitter", scheme: `twitter://user?screen_name=${parts[0]}` };
-      }
-      return { app: "X / Twitter", scheme: `twitter://timeline` };
-    }
-
-    // Instagram
-    if (host.includes("instagram.com")) {
-      const parts = path.split("/").filter(Boolean);
-      if (parts.length >= 2 && (parts[0] === "p" || parts[0] === "reel")) {
-        return { app: "Instagram", scheme: `instagram://media?id=${parts[1]}` };
-      }
-      if (parts.length === 1 && !["explore", "reels", "direct", "accounts"].includes(parts[0])) {
-        return { app: "Instagram", scheme: `instagram://user?username=${parts[0]}` };
-      }
-      return { app: "Instagram", scheme: `instagram://app` };
-    }
-
-    // TikTok
-    if (host.includes("tiktok.com")) {
-      const parts = path.split("/").filter(Boolean);
-      const videoIdx = parts.indexOf("video");
-      if (videoIdx !== -1 && parts[videoIdx + 1]) {
-        return { app: "TikTok", scheme: `snssdk1233://aweme/detail/${parts[videoIdx + 1]}` };
-      }
-      return { app: "TikTok", scheme: `tiktok://app` };
-    }
-
-    // Telegram
-    if (host.includes("t.me") || host.includes("telegram.me")) {
-      const domain = path.slice(1).split("/")[0];
-      if (domain) {
-        return { app: "Telegram", scheme: `tg://resolve?domain=${domain}` };
-      }
-    }
-  } catch {}
-  return null;
-}
-
-export function normalizeCampaign(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
-  const clean = raw.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "-").replace(/-+/g, "-").slice(0, 48);
-  return clean || null;
-}
-
-export function normalizeExpiredAction(
-  rawAction: unknown,
-  rawUrl: unknown,
-  reqUrl: string
-): { expiredAction: "message" | "redirect" | null; expiredUrl: string | null; error?: string } {
-  if (rawAction === undefined && rawUrl === undefined) {
-    return { expiredAction: null, expiredUrl: null };
-  }
-  const actionStr = typeof rawAction === "string" ? rawAction.trim().toLowerCase() : "";
-  if (actionStr === "redirect") {
-    if (!rawUrl || typeof rawUrl !== "string" || !rawUrl.trim()) {
-      return { expiredAction: null, expiredUrl: null, error: "Expired action 'redirect' requires an 'expiredUrl' destination" };
-    }
-    const valid = validateDestinationUrl(rawUrl, reqUrl);
-    if (valid.error || !valid.url) {
-      return { expiredAction: null, expiredUrl: null, error: `Expired URL: ${valid.error || "Invalid URL"}` };
-    }
-    return { expiredAction: "redirect", expiredUrl: valid.url };
-  }
-  if (actionStr === "message") {
-    return { expiredAction: "message", expiredUrl: null };
-  }
-  if (rawAction === null || rawAction === "") {
-    return { expiredAction: null, expiredUrl: null };
-  }
-  return { expiredAction: null, expiredUrl: null, error: "Expired action must be either 'message' or 'redirect'" };
-}
-
-export function hasAnyPixel(pixels?: PixelConfig | null): boolean {
-  if (!pixels) return false;
-  return !!(
-    (pixels.facebookPixelId && pixels.facebookPixelId.trim()) ||
-    (pixels.googleAnalyticsId && pixels.googleAnalyticsId.trim()) ||
-    (pixels.tiktokPixelId && pixels.tiktokPixelId.trim()) ||
-    (pixels.linkedinPartnerId && pixels.linkedinPartnerId.trim()) ||
-    (pixels.twitterPixelId && pixels.twitterPixelId.trim())
-  );
-}
-
-export function normalizePixelConfig(raw: unknown): PixelConfig | null {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const obj = raw as Record<string, unknown>;
-
-  const clean = (val: unknown): string | null => {
-    if (typeof val !== "string") return null;
-    const trimmed = val.trim();
-    if (!trimmed || trimmed.length > 64) return null;
-    if (!/^[a-zA-Z0-9_\-]+$/.test(trimmed)) return null;
-    return trimmed;
-  };
-
-  const fb = clean(obj.facebookPixelId ?? obj.meta ?? obj.facebook);
-  const ga = clean(obj.googleAnalyticsId ?? obj.googleAnalytics ?? obj.google ?? obj.ga4);
-  const tt = clean(obj.tiktokPixelId ?? obj.tiktok);
-  const li = clean(obj.linkedinPartnerId ?? obj.linkedin);
-  const tw = clean(obj.twitterPixelId ?? obj.twitter);
-
-  if (!fb && !ga && !tt && !li && !tw) return null;
-
-  return {
-    ...(fb ? { facebookPixelId: fb, meta: fb } : {}),
-    ...(ga ? { googleAnalyticsId: ga, google: ga } : {}),
-    ...(tt ? { tiktokPixelId: tt, tiktok: tt } : {}),
-    ...(li ? { linkedinPartnerId: li, linkedin: li } : {}),
-    ...(tw ? { twitterPixelId: tw, twitter: tw } : {}),
-  };
-}
-
-export function normalizeTimeRoutes(
-  raw: unknown,
-  baseOrigin: string
-): { routes?: TimeRoute[]; error?: string } {
-  if (!raw) return { routes: [] };
-  if (!Array.isArray(raw)) return { error: "Time routes must be an array" };
-  if (raw.length > 20) return { error: "Maximum 20 time routes allowed" };
-
-  const routes: TimeRoute[] = [];
-  for (let i = 0; i < raw.length; i++) {
-    const r = raw[i];
-    if (!r || typeof r !== "object") return { error: `Time route at index ${i} is invalid` };
-    const obj = r as Record<string, unknown>;
-    if (typeof obj.url !== "string" || !obj.url.trim()) {
-      return { error: `Time route at index ${i} must specify a valid destination URL` };
-    }
-    const valid = validateDestinationUrl(obj.url.trim(), baseOrigin);
-    if (valid.error || !valid.url) {
-      return { error: `Time route at index ${i} URL error: ${valid.error || "invalid format"}` };
-    }
-    const startHour = Number(obj.startHour);
-    const endHour = Number(obj.endHour);
-    if (isNaN(startHour) || startHour < 0 || startHour > 23) {
-      return { error: `Time route at index ${i} startHour must be between 0 and 23` };
-    }
-    if (isNaN(endHour) || endHour < 0 || endHour > 24) {
-      return { error: `Time route at index ${i} endHour must be between 0 and 24` };
-    }
-    let days: number[] | undefined;
-    if (Array.isArray(obj.days)) {
-      days = obj.days
-        .map((d) => Number(d))
-        .filter((d) => !isNaN(d) && d >= 0 && d <= 6);
-    }
-    const tz = typeof obj.timezone === "string" && obj.timezone.trim() ? obj.timezone.trim().slice(0, 50) : undefined;
-    const label = typeof obj.label === "string" && obj.label.trim() ? obj.label.trim().slice(0, 40) : null;
-
-    routes.push({
-      url: valid.url,
-      startHour,
-      endHour,
-      ...(days && days.length ? { days } : {}),
-      ...(tz ? { timezone: tz } : {}),
-      label,
-    });
-  }
-  return { routes };
-}
-
-export function normalizeCtaOverlay(
-  raw: unknown,
-  baseOrigin: string
-): { config?: CtaOverlayConfig | null; error?: string } {
-  if (!raw) return { config: null };
-  if (typeof raw !== "object" || Array.isArray(raw)) return { error: "CTA overlay configuration must be an object" };
-  const obj = raw as Record<string, unknown>;
-  if (!obj.enabled) return { config: null };
-
-  const bannerText = typeof obj.bannerText === "string" ? obj.bannerText.trim().slice(0, 150) : (typeof obj.message === "string" ? obj.message.trim().slice(0, 150) : "");
-  const buttonText = typeof obj.buttonText === "string" ? obj.buttonText.trim().slice(0, 40) : "";
-  const buttonUrlRaw = typeof obj.buttonUrl === "string" ? obj.buttonUrl.trim() : "";
-
-  if (!bannerText) return { error: "CTA overlay requires bannerText (up to 150 characters)" };
-  if (!buttonText) return { error: "CTA overlay requires buttonText (up to 40 characters)" };
-  if (!buttonUrlRaw) return { error: "CTA overlay requires buttonUrl" };
-
-  const validBtn = validateDestinationUrl(buttonUrlRaw, baseOrigin);
-  if (validBtn.error || !validBtn.url) {
-    return { error: `CTA overlay button URL error: ${validBtn.error || "invalid format"}` };
-  }
-
-  let avatarUrl: string | null = null;
-  if (typeof obj.avatarUrl === "string" && obj.avatarUrl.trim()) {
-    const validAv = validateDestinationUrl(obj.avatarUrl.trim(), baseOrigin);
-    if (!validAv.error && validAv.url) {
-      avatarUrl = validAv.url;
-    }
-  }
-
-  const theme = obj.theme === "light" || obj.theme === "accent" ? obj.theme : "dark";
-  const position = obj.position === "top" ? "top" : "bottom";
-
-  return {
-    config: {
-      enabled: true,
-      bannerText,
-      buttonText,
-      buttonUrl: validBtn.url,
-      avatarUrl,
-      theme,
-      position,
-    },
-  };
-}
-
-export function evaluateTimeRoute(routes: TimeRoute[] | undefined, req?: Request): string | null {
-  if (!routes || !routes.length) return null;
-
-  const cfTimezone = req ? ((req as any).cf?.timezone as string | undefined) : undefined;
-
-  for (const route of routes) {
-    if (!route.url) continue;
-    const tz = route.timezone || cfTimezone || "UTC";
-    try {
-      const formatter = new Intl.DateTimeFormat("en-US", {
-        timeZone: tz,
-        hourCycle: "h23",
-        hour: "numeric",
-        weekday: "short",
-      });
-      const parts = formatter.formatToParts(new Date());
-      let hour = 0;
-      let weekdayStr = "Sun";
-      for (const p of parts) {
-        if (p.type === "hour") hour = parseInt(p.value, 10);
-        if (p.type === "weekday") weekdayStr = p.value;
-      }
-      const dayMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-      const currentDay = dayMap[weekdayStr] ?? new Date().getDay();
-
-      if (Array.isArray(route.days) && route.days.length > 0) {
-        if (!route.days.includes(currentDay)) continue;
-      }
-
-      const start = Number(route.startHour) || 0;
-      const end = Number(route.endHour) || 24;
-
-      if (start <= end) {
-        if (hour >= start && hour < end) {
-          return route.url;
-        }
-      } else {
-        if (hour >= start || hour < end) {
-          return route.url;
-        }
-      }
-    } catch {
-      continue;
-    }
-  }
-
-  return null;
-}
-
-export function normalizeBioLeadCapture(raw: unknown): BioLeadCapture | undefined {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
-  const rec = raw as Record<string, unknown>;
-  const enabled = rec.enabled === true;
-  return {
-    enabled,
-    title: typeof rec.title === "string" ? rec.title.trim().slice(0, 80) : undefined,
-    description: typeof rec.description === "string" ? rec.description.trim().slice(0, 200) : undefined,
-    buttonText: typeof rec.buttonText === "string" ? rec.buttonText.trim().slice(0, 40) : undefined,
-    successMessage: typeof rec.successMessage === "string" ? rec.successMessage.trim().slice(0, 150) : undefined,
-  };
-}
-
-function isLinkExpired(data: { expiresAt?: string | null }, now = new Date()): boolean {
-  return data.expiresAt ? new Date(data.expiresAt) < now : false;
-}
-
-function isLinkPending(data: { startsAt?: string | null }, now = new Date()): boolean {
-  if (!data.startsAt) return false;
-  const d = new Date(data.startsAt);
-  return !isNaN(d.getTime()) && d > now;
-}
-
-function isLinkExhausted(data: { maxClicks?: number | null; clicks?: number }): boolean {
-  return typeof data.maxClicks === "number" && data.maxClicks > 0 && (data.clicks || 0) >= data.maxClicks;
-}
-
 function buildMetadataIfFits(data: URLData): URLMetadata | undefined {
   const encoder = new TextEncoder();
   const base: URLMetadata = {
@@ -1891,6 +401,7 @@ function buildMetadataIfFits(data: URLData): URLMetadata | undefined {
     ...(data.autoFailover ? { autoFailover: true } : {}),
     ...(data.timeRoutes && data.timeRoutes.length ? { hasTimeRoutes: true } : {}),
     ...(data.ctaOverlay?.enabled ? { hasCtaOverlay: true } : {}),
+    ...(data.workspace ? { workspace: data.workspace } : {}),
   };
 
   if (encoder.encode(JSON.stringify(full)).length <= MAX_KV_META_BYTES) {
@@ -1921,227 +432,8 @@ async function saveUrlRecord(env: Env, slug: string, data: URLData): Promise<voi
   }
 }
 
-function trimBucketRecord(rec: Record<string, number>, maxKeys: number): Record<string, number> {
-  const keys = Object.keys(rec).sort();
-  if (keys.length <= maxKeys) return rec;
-  const keep = keys.slice(-maxKeys);
-  const next: Record<string, number> = {};
-  for (const k of keep) next[k] = rec[k];
-  return next;
-}
-
-export function generateBrandedQrSvg(url: string, opts: BrandedQrOptions = {}): string {
-  try {
-    const hasLogo = Boolean(opts.logo && opts.logo !== "none");
-    const requestedEc = opts.errorCorrectionLevel || "M";
-    const ec: "L" | "M" | "Q" | "H" = hasLogo
-      ? (requestedEc === "L" ? "M" : requestedEc)
-      : requestedEc;
-
-    const qr = QRCode.create(url, { errorCorrectionLevel: ec });
-    const size = qr.modules.size;
-    const margin = opts.margin ?? 3;
-    const total = size + margin * 2;
-    const width = opts.width || 512;
-    const cornerStyle = opts.cornerStyle || "square";
-    const colorDark = opts.colorDark || "#0F172A";
-    const colorLight = opts.colorLight || "#FFFFFF";
-    const useGrad = Boolean(opts.useGradient && opts.gradientStart && opts.gradientEnd);
-    const fill = useGrad ? "url(#qrGrad)" : colorDark;
-
-    let defs = "";
-    if (useGrad) {
-      defs = `<defs><linearGradient id="qrGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${escapeHtml(opts.gradientStart!)}"/><stop offset="100%" stop-color="${escapeHtml(opts.gradientEnd!)}"/></linearGradient></defs>`;
-    }
-
-    const logoModules = hasLogo ? Math.max(5, Math.floor(size * 0.22) | 1) : 0;
-    const centerMod = Math.floor(size / 2);
-    const halfLogo = Math.floor(logoModules / 2);
-
-    const isFinder = (r: number, c: number) => {
-      return (r < 7 && c < 7) || (r < 7 && c >= size - 7) || (r >= size - 7 && c < 7);
-    };
-
-    const inLogoArea = (r: number, c: number) => {
-      if (!hasLogo) return false;
-      return (
-        r >= centerMod - halfLogo &&
-        r <= centerMod + halfLogo &&
-        c >= centerMod - halfLogo &&
-        c <= centerMod + halfLogo
-      );
-    };
-
-    const paths: string[] = [];
-
-    // Stylized Finder patterns
-    const finders = [
-      { r: 0, c: 0 },
-      { r: 0, c: size - 7 },
-      { r: size - 7, c: 0 },
-    ];
-
-    finders.forEach((f) => {
-      const fx = f.c + margin;
-      const fy = f.r + margin;
-      const rxOuter = cornerStyle === "dots" ? 2.2 : cornerStyle === "rounded" ? 1.2 : 0;
-      const rxInner = cornerStyle === "dots" ? 1.2 : cornerStyle === "rounded" ? 0.6 : 0;
-
-      // Outer 7x7
-      paths.push(`<rect x="${fx}" y="${fy}" width="7" height="7" rx="${rxOuter}" fill="${fill}"/>`);
-      // Inner background 5x5
-      paths.push(
-        `<rect x="${fx + 1}" y="${fy + 1}" width="5" height="5" rx="${rxOuter * 0.7}" fill="${colorLight === "transparent" ? "#FFFFFF" : colorLight}"/>`
-      );
-      // Inner dot 3x3
-      paths.push(`<rect x="${fx + 2}" y="${fy + 2}" width="3" height="3" rx="${rxInner}" fill="${fill}"/>`);
-    });
-
-    // Data modules
-    for (let r = 0; r < size; r++) {
-      for (let c = 0; c < size; c++) {
-        if (isFinder(r, c) || inLogoArea(r, c)) continue;
-        if (qr.modules.get(r, c)) {
-          const mx = c + margin;
-          const my = r + margin;
-          if (cornerStyle === "dots") {
-            paths.push(`<circle cx="${mx + 0.5}" cy="${my + 0.5}" r="0.42" fill="${fill}"/>`);
-          } else if (cornerStyle === "rounded") {
-            paths.push(`<rect x="${mx + 0.06}" y="${my + 0.06}" width="0.88" height="0.88" rx="0.28" fill="${fill}"/>`);
-          } else {
-            paths.push(`<rect x="${mx}" y="${my}" width="1" height="1" fill="${fill}"/>`);
-          }
-        }
-      }
-    }
-
-    let logoSvg = "";
-    if (hasLogo) {
-      const badgeX = centerMod - halfLogo + margin - 0.2;
-      const badgeY = centerMod - halfLogo + margin - 0.2;
-      const badgeW = logoModules + 0.4;
-      const badgeRx = cornerStyle === "dots" ? badgeW / 2 : cornerStyle === "rounded" ? 1.4 : 0.6;
-      const badgeBg = colorLight === "transparent" ? "#FFFFFF" : colorLight;
-
-      logoSvg += `<rect x="${badgeX}" y="${badgeY}" width="${badgeW}" height="${badgeW}" rx="${badgeRx}" fill="${badgeBg}" stroke="${colorDark}" stroke-width="0.2" stroke-opacity="0.15"/>`;
-
-      const iconX = badgeX + badgeW * 0.18;
-      const iconY = badgeY + badgeW * 0.18;
-      const iconW = badgeW * 0.64;
-      const stroke = colorDark;
-      const fillBg = badgeBg;
-
-      if (opts.logo === "globe") {
-        logoSvg += `<g transform="translate(${iconX},${iconY}) scale(${iconW / 24})"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></g>`;
-      } else if (opts.logo === "instagram") {
-        logoSvg += `<g transform="translate(${iconX},${iconY}) scale(${iconW / 24})"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="${stroke}" stroke="none"/></svg></g>`;
-      } else if (opts.logo === "youtube") {
-        logoSvg += `<g transform="translate(${iconX},${iconY}) scale(${iconW / 24})"><svg width="24" height="24" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="4" fill="${stroke}"/><polygon points="10,8 16,12 10,16" fill="${fillBg}"/></svg></g>`;
-      } else if (opts.logo === "twitter") {
-        logoSvg += `<g transform="translate(${iconX},${iconY}) scale(${iconW / 24})"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" fill="${stroke}"/></svg></g>`;
-      } else if (opts.logo === "github") {
-        logoSvg += `<g transform="translate(${iconX},${iconY}) scale(${iconW / 24})"><svg width="24" height="24" viewBox="0 0 24 24" fill="${stroke}"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg></g>`;
-      } else if (opts.logo === "linkedin") {
-        logoSvg += `<g transform="translate(${iconX},${iconY}) scale(${iconW / 24})"><svg width="24" height="24" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="4" fill="${stroke}"/><path d="M6 9h3v9H6zM7.5 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM11 9h2.8v1.3h.04c.4-.7 1.4-1.5 2.9-1.5 3.1 0 3.7 2 3.7 4.7V18h-3v-4.1c0-1 0-2.3-1.4-2.3-1.4 0-1.6 1.1-1.6 2.2V18h-3z" fill="${fillBg}"/></svg></g>`;
-      } else if (opts.logo === "custom" && opts.customLogoUrl) {
-        logoSvg += `<image href="${escapeHtml(opts.customLogoUrl)}" x="${iconX}" y="${iconY}" width="${iconW}" height="${iconW}" preserveAspectRatio="xMidYMid meet"/>`;
-      }
-    }
-
-    const bgRect = colorLight === "transparent" ? "" : `<rect width="${total}" height="${total}" fill="${colorLight}"/>`;
-
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="${width}" height="${width}">${defs}${bgRect}${paths.join("")}${logoSvg}</svg>`;
-  } catch {
-    return qrcodeFallback();
-  }
-}
-
-async function generateQR(url: string, opts?: BrandedQrOptions): Promise<string> {
-  return generateBrandedQrSvg(url, opts);
-}
-
-function qrcodeFallback(): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
-    <rect width="200" height="200" fill="#ffffff"/>
-    <rect x="10" y="10" width="60" height="60" fill="#0F172A"/>
-    <rect x="20" y="20" width="40" height="40" fill="#ffffff"/>
-    <rect x="130" y="10" width="60" height="60" fill="#0F172A"/>
-    <rect x="140" y="20" width="40" height="40" fill="#ffffff"/>
-    <rect x="10" y="130" width="60" height="60" fill="#0F172A"/>
-    <rect x="20" y="140" width="40" height="40" fill="#ffffff"/>
-    <text x="100" y="185" text-anchor="middle" fill="#475569" font-size="11" font-family="sans-serif">QR Code</text>
-  </svg>`;
-}
-
 function key(slug: string) {
   return `u:${slug}`;
-}
-
-// ─── Timeline aggregation ─────────────────────────────────────────────────────
-
-export function aggregateTimeline(data: Pick<URLData, "clickTimeline" | "dailyClicks" | "hourlyClicks">): TimelineBucket[] {
-  const dailyKeys = Object.keys(data.dailyClicks || {}).sort();
-  const hourlyKeys = Object.keys(data.hourlyClicks || {}).sort();
-
-  if (hourlyKeys.length > 0 && dailyKeys.length <= 2) {
-    const cutoffMs = Date.now() - 48 * 3600 * 1000;
-    const recentHourly = hourlyKeys.filter((k) => {
-      const parsed = Date.parse(`${k}:00:00Z`);
-      return isNaN(parsed) || parsed >= cutoffMs;
-    });
-    if (recentHourly.length > 0) {
-      return recentHourly.slice(-16).map((k) => ({
-        label: `${k.slice(11, 13)}:00`,
-        count: data.hourlyClicks![k],
-      }));
-    }
-  }
-
-  if (dailyKeys.length > 0) {
-    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    return dailyKeys.slice(-30).map((k) => {
-      const mIdx = parseInt(k.slice(5, 7), 10) - 1;
-      const dayNum = k.slice(8, 10);
-      const label = mIdx >= 0 && mIdx < 12 ? `${months[mIdx]} ${dayNum}` : k;
-      return { label, count: data.dailyClicks![k] };
-    });
-  }
-
-  // Fallback for legacy KV items without dailyClicks / hourlyClicks
-  const timestamps = data.clickTimeline || [];
-  if (!timestamps.length) return [];
-
-  const now = Date.now();
-  const ordered: { key: string; label: string; count: number }[] = [];
-  const idxMap = new Map<string, number>();
-
-  for (const ts of [...timestamps].sort()) {
-    const d = new Date(ts);
-    const diff = now - d.getTime();
-    let bucketKey: string;
-    let label: string;
-    if (diff < 86400000) {
-      const h = String(d.getUTCHours()).padStart(2, "0");
-      bucketKey = `h:${ts.slice(0, 13)}`;
-      label = `${h}:00`;
-    } else if (diff < 604800000) {
-      const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-      bucketKey = `d:${ts.slice(0, 10)}`;
-      label = days[d.getUTCDay()];
-    } else {
-      bucketKey = `m:${ts.slice(0, 7)}`;
-      label = d.toLocaleString("en", { month: "short" });
-    }
-    const existingIdx = idxMap.get(bucketKey);
-    if (existingIdx !== undefined) {
-      ordered[existingIdx].count += 1;
-    } else {
-      idxMap.set(bucketKey, ordered.length);
-      ordered.push({ key: bucketKey, label, count: 1 });
-    }
-  }
-
-  return ordered.map(({ label, count }) => ({ label, count }));
 }
 
 function toListEntry(
@@ -2201,6 +493,7 @@ function toListEntry(
     autoFailover: !!(d as any).autoFailover,
     timeRoutes: (d as any).timeRoutes ?? [],
     ctaOverlay: (d as any).ctaOverlay ?? null,
+    workspace: (d as any).workspace ?? null,
   };
 }
 
@@ -2252,6 +545,7 @@ async function listAllEntries(env: Env): Promise<URLListEntry[]> {
           autoFailover: !!meta.autoFailover,
           timeRoutes: [],
           ctaOverlay: null,
+          workspace: meta.workspace ?? null,
         });
       } else {
         fallbackGets.push(
@@ -2586,6 +880,7 @@ async function handleShorten(req: Request, env: Env, ctx: ExecutionContext) {
     autoFailover?: boolean;
     timeRoutes?: unknown;
     ctaOverlay?: unknown;
+    workspace?: string | null;
   };
   const bodyParsed = await readBoundedJson<typeof body>(req);
   if (bodyParsed.error || !bodyParsed.data) {
@@ -2619,6 +914,7 @@ async function handleShorten(req: Request, env: Env, ctx: ExecutionContext) {
   if (splitsParsed.error) return err(splitsParsed.error);
 
   const label = normalizeLabel(body.label);
+  const workspace = normalizeWorkspace(body.workspace);
   const tags = normalizeTags(body.tags);
   const ogTitle = normalizeOgText(body.ogTitle, 100);
   const ogDescription = normalizeOgText(body.ogDescription, 220);
@@ -2681,6 +977,7 @@ async function handleShorten(req: Request, env: Env, ctx: ExecutionContext) {
         autoFailover: !!match.autoFailover,
         timeRoutes: match.timeRoutes ?? [],
         ctaOverlay: match.ctaOverlay ?? null,
+        workspace: match.workspace ?? null,
         deduplicated: true,
         qrSvg,
       });
@@ -2760,6 +1057,7 @@ async function handleShorten(req: Request, env: Env, ctx: ExecutionContext) {
     autoFailover,
     timeRoutes: timeRoutesParsed.routes,
     ctaOverlay: ctaOverlayParsed.config,
+    workspace,
   };
 
   await saveUrlRecord(env, slug!, data);
@@ -2797,6 +1095,7 @@ async function handleShorten(req: Request, env: Env, ctx: ExecutionContext) {
     autoFailover: !!data.autoFailover,
     timeRoutes: data.timeRoutes ?? [],
     ctaOverlay: data.ctaOverlay ?? null,
+    workspace: data.workspace ?? null,
     qrSvg,
   });
 }
@@ -2805,8 +1104,32 @@ async function handleList(env: Env, req: Request, ctx: ExecutionContext) {
   const auth = await authenticateApiRequest(req, env, ctx, "read:links");
   if (!auth.ok) return auth.response!;
 
-  const urls = await listAllEntries(env);
+  let urls = await listAllEntries(env);
+  const url = new URL(req.url);
+  const workspaceFilter = url.searchParams.get("workspace")?.trim();
+  if (workspaceFilter) {
+    urls = urls.filter((u) => (u.workspace || "").toLowerCase() === workspaceFilter.toLowerCase());
+  }
   return json({ urls });
+}
+
+async function handleListWorkspaces(env: Env, req: Request, ctx: ExecutionContext): Promise<Response> {
+  const auth = await authenticateApiRequest(req, env, ctx, "read:links");
+  if (!auth.ok) return auth.response!;
+
+  const urls = await listAllEntries(env);
+  const map = new Map<string, { name: string; count: number; totalClicks: number }>();
+  for (const u of urls) {
+    const ws = u.workspace || "Default";
+    const cur = map.get(ws) || { name: ws, count: 0, totalClicks: 0 };
+    cur.count += 1;
+    cur.totalClicks += u.clicks || 0;
+    map.set(ws, cur);
+  }
+  return json({
+    ok: true,
+    workspaces: Array.from(map.values()).sort((a, b) => b.count - a.count),
+  });
 }
 
 async function handleAnalytics(slug: string, env: Env, req: Request, ctx: ExecutionContext) {
@@ -2860,6 +1183,7 @@ async function handleAnalytics(slug: string, env: Env, req: Request, ctx: Execut
     expiredAction: data.expiredAction ?? null,
     expiredUrl: data.expiredUrl ?? null,
     goals: data.goals || {},
+    workspace: data.workspace ?? null,
     qrSvg,
   });
 }
@@ -2898,6 +1222,7 @@ async function handleUpdate(slug: string, env: Env, req: Request, ctx: Execution
     autoFailover?: boolean;
     timeRoutes?: unknown;
     ctaOverlay?: unknown;
+    workspace?: string | null;
   };
   const bodyParsed = await readBoundedJson<typeof body>(req);
   if (bodyParsed.error || !bodyParsed.data) {
@@ -2927,6 +1252,7 @@ async function handleUpdate(slug: string, env: Env, req: Request, ctx: Execution
   const hasAutoFailover = body.autoFailover !== undefined;
   const hasTimeRoutes = body.timeRoutes !== undefined;
   const hasCtaOverlay = body.ctaOverlay !== undefined;
+  const hasWorkspace = body.workspace !== undefined;
 
   if (
     !hasUrl &&
@@ -2951,7 +1277,8 @@ async function handleUpdate(slug: string, env: Env, req: Request, ctx: Execution
     !hasPixelBridge &&
     !hasAutoFailover &&
     !hasTimeRoutes &&
-    !hasCtaOverlay
+    !hasCtaOverlay &&
+    !hasWorkspace
   ) {
     return err("Provide at least one field to update");
   }
@@ -3117,6 +1444,10 @@ async function handleUpdate(slug: string, env: Env, req: Request, ctx: Execution
     }
   }
 
+  if (hasWorkspace) {
+    data.workspace = normalizeWorkspace(body.workspace);
+  }
+
   if (data.startsAt && data.expiresAt && new Date(data.startsAt) >= new Date(data.expiresAt)) {
     return err("Activation start time must be before link expiration time");
   }
@@ -3150,6 +1481,7 @@ async function handleUpdate(slug: string, env: Env, req: Request, ctx: Execution
     autoFailover: !!data.autoFailover,
     timeRoutes: data.timeRoutes ?? [],
     ctaOverlay: data.ctaOverlay ?? null,
+    workspace: data.workspace ?? null,
     message: "Link updated successfully",
   });
 }
@@ -3286,6 +1618,15 @@ export async function runSentinelScan(
       }
 
       await saveUrlRecord(env, item.slug, data);
+      if (env.DB) {
+        try {
+          await env.DB.prepare(
+            "INSERT INTO sentinel_logs (slug, ok, status, latency_ms, checked_at) VALUES (?, ?, ?, ?, ?)"
+          )
+            .bind(item.slug, newHealth.ok ? 1 : 0, newHealth.status, newHealth.latencyMs, newHealth.checkedAt)
+            .run();
+        } catch {}
+      }
       results.push({
         slug: item.slug,
         status: newHealth.status,
@@ -3408,70 +1749,6 @@ async function handleGetQr(slug: string, req: Request, env: Env): Promise<Respon
   });
 }
 
-export async function generateAiSuggestions(
-  urlStr: string,
-  title?: string,
-  _env?: Env
-): Promise<AiSuggestResponse> {
-  const url = new URL(urlStr);
-  const host = url.hostname.toLowerCase().replace(/^www\./, "");
-  const domainBase = host.split(".")[0];
-  const pathParts = url.pathname
-    .split("/")
-    .filter(Boolean)
-    .map((p) => p.toLowerCase().replace(/[^a-z0-9_-]/g, ""))
-    .filter((p) => p.length >= 2 && p.length <= 25);
-
-  const words: string[] = [];
-  if (title) {
-    const titleWords = title
-      .toLowerCase()
-      .replace(/[^a-z0-9\s-]/g, "")
-      .split(/\s+/)
-      .filter((w) => w.length >= 3 && !["the", "and", "for", "with", "this", "that", "from"].includes(w));
-    words.push(...titleWords.slice(0, 5));
-  }
-
-  const candidates: string[] = [];
-  if (pathParts.length > 0) {
-    const lastPart = pathParts[pathParts.length - 1];
-    candidates.push(lastPart);
-    if (pathParts.length >= 2) {
-      candidates.push(`${pathParts[0]}-${lastPart}`.slice(0, 30));
-    }
-    candidates.push(`${domainBase}-${lastPart}`.slice(0, 30));
-  }
-  if (words.length > 0) {
-    candidates.push(words.slice(0, 2).join("-"));
-    candidates.push(`${words[0]}-${domainBase}`.slice(0, 30));
-  }
-  candidates.push(`${domainBase}-link`);
-  candidates.push(`${domainBase}-go`);
-
-  const cleanSlugs: string[] = [];
-  for (const c of candidates) {
-    const clean = c.toLowerCase().replace(/[^a-z0-9-]/g, "").replace(/-+/g, "-").replace(/^-|-$/g, "");
-    if (clean.length >= 3 && clean.length <= 32 && !RESERVED_SLUGS.has(clean) && !cleanSlugs.includes(clean)) {
-      cleanSlugs.push(clean);
-    }
-  }
-
-  const tagsSet = new Set<string>();
-  if (domainBase && domainBase.length >= 3) tagsSet.add(domainBase);
-  for (const p of pathParts.slice(0, 3)) {
-    if (p.length >= 3) tagsSet.add(p);
-  }
-  for (const w of words.slice(0, 3)) {
-    if (w.length >= 3) tagsSet.add(w);
-  }
-
-  return {
-    slugs: cleanSlugs.slice(0, 5),
-    tags: Array.from(tagsSet).slice(0, 6),
-    title: title || `${domainBase.toUpperCase()} Resource`,
-  };
-}
-
 async function handleAiSuggest(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const auth = await authenticateApiRequest(req, env, ctx);
   if (!auth.ok) return auth.response!;
@@ -3546,23 +1823,33 @@ async function handleAiMetadata(req: Request, env: Env, ctx: ExecutionContext): 
 
     if (resp.ok) {
       const text = await resp.text();
-      const snippet = text.slice(0, 65536);
+      const snippet = text.slice(0, 131072);
+      const unescapeMeta = (v: string) =>
+        v
+          .replace(/&amp;/gi, "&")
+          .replace(/&quot;/gi, '"')
+          .replace(/&#39;|&apos;/gi, "'")
+          .replace(/&lt;/gi, "<")
+          .replace(/&gt;/gi, ">")
+          .trim();
 
       const titleMatch =
         snippet.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']+)["']/i) ||
         snippet.match(/<meta[^>]*content=["']([^"']+)["'][^>]*property=["']og:title["']/i) ||
+        snippet.match(/<meta[^>]*name=["']twitter:title["'][^>]*content=["']([^"']+)["']/i) ||
         snippet.match(/<title[^>]*>([^<]+)<\/title>/i);
       if (titleMatch && titleMatch[1]) {
-        ogTitle = escapeHtml(titleMatch[1].trim()).slice(0, 100);
+        ogTitle = escapeHtml(unescapeMeta(titleMatch[1])).slice(0, 100);
       }
 
       const descMatch =
         snippet.match(/<meta[^>]*property=["']og:description["'][^>]*content=["']([^"']+)["']/i) ||
         snippet.match(/<meta[^>]*content=["']([^"']+)["'][^>]*property=["']og:description["']/i) ||
+        snippet.match(/<meta[^>]*name=["']twitter:description["'][^>]*content=["']([^"']+)["']/i) ||
         snippet.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']+)["']/i) ||
         snippet.match(/<meta[^>]*content=["']([^"']+)["'][^>]*name=["']description["']/i);
       if (descMatch && descMatch[1]) {
-        ogDescription = escapeHtml(descMatch[1].trim()).slice(0, 200);
+        ogDescription = escapeHtml(unescapeMeta(descMatch[1])).slice(0, 200);
       }
 
       const kwMatch = snippet.match(/<meta[^>]*name=["']keywords["'][^>]*content=["']([^"']+)["']/i);
@@ -3605,7 +1892,8 @@ const MAX_RECENT_CLICKS = 50;
 export async function recordClickStream(
   env: Env,
   entry: ClickStreamEntry,
-  ctx?: ExecutionContext
+  ctx?: ExecutionContext,
+  splitLabel?: string | null
 ): Promise<void> {
   const task = (async () => {
     try {
@@ -3615,6 +1903,23 @@ export async function recordClickStream(
       if (list.length > MAX_RECENT_CLICKS) list.length = MAX_RECENT_CLICKS;
       await env.URL_KV.put(RECENT_CLICKS_KEY, JSON.stringify(list));
     } catch {}
+    if (env.DB) {
+      try {
+        await env.DB.prepare(
+          "INSERT INTO click_events (slug, ts, country, device, referrer, destination, split_label) VALUES (?, ?, ?, ?, ?, ?, ?)"
+        )
+          .bind(
+            entry.slug,
+            entry.timestamp,
+            entry.country,
+            entry.device,
+            entry.referrer,
+            entry.destination,
+            splitLabel ?? null
+          )
+          .run();
+      } catch {}
+    }
   })();
   if (ctx) ctx.waitUntil(task);
   else await task;
@@ -3627,6 +1932,27 @@ async function handleStreamClicks(req: Request, env: Env, ctx: ExecutionContext)
   const url = new URL(req.url);
   const filterSlug = url.searchParams.get("slug")?.trim().toLowerCase();
 
+  if (env.DB) {
+    try {
+      const stmt = filterSlug
+        ? env.DB.prepare(
+            "SELECT slug, ts as timestamp, country, device, referrer, destination FROM click_events WHERE LOWER(slug) = ? ORDER BY ts DESC LIMIT 50"
+          ).bind(filterSlug)
+        : env.DB.prepare(
+            "SELECT slug, ts as timestamp, country, device, referrer, destination FROM click_events ORDER BY ts DESC LIMIT 50"
+          );
+      const res = await stmt.all<ClickStreamEntry>();
+      if (res && Array.isArray(res.results)) {
+        return json({
+          ok: true,
+          source: "d1",
+          count: res.results.length,
+          clicks: res.results,
+        });
+      }
+    } catch {}
+  }
+
   const raw = await env.URL_KV.get(RECENT_CLICKS_KEY);
   let list: ClickStreamEntry[] = raw ? JSON.parse(raw) : [];
   if (filterSlug) {
@@ -3635,6 +1961,7 @@ async function handleStreamClicks(req: Request, env: Env, ctx: ExecutionContext)
 
   return json({
     ok: true,
+    source: "kv",
     count: list.length,
     clicks: list,
   });
@@ -3670,6 +1997,17 @@ async function handleTrackGoal(req: Request, env: Env, ctx: ExecutionContext): P
   data.goals[goal] = (data.goals[goal] || 0) + 1;
 
   await saveUrlRecord(env, slug, data);
+  if (env.DB) {
+    const d1GoalTask = (async () => {
+      try {
+        await env.DB!.prepare("INSERT INTO goal_conversions (slug, goal, ts) VALUES (?, ?, ?)")
+          .bind(slug, goal, new Date().toISOString())
+          .run();
+      } catch {}
+    })();
+    if (ctx) ctx.waitUntil(d1GoalTask);
+    else await d1GoalTask;
+  }
 
   const totalClicks = data.clicks || 0;
   const count = data.goals[goal];
@@ -3683,6 +2021,68 @@ async function handleTrackGoal(req: Request, env: Env, ctx: ExecutionContext): P
     totalClicks,
     conversionRate: `${conversionRate}%`,
   });
+}
+
+async function handleTelemetryD1(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const auth = await authenticateApiRequest(req, env, ctx, "read:analytics");
+  if (!auth.ok) return auth.response!;
+
+  if (!env.DB) {
+    const raw = await env.URL_KV.get(RECENT_CLICKS_KEY);
+    const list: ClickStreamEntry[] = raw ? JSON.parse(raw) : [];
+    return json({
+      ok: true,
+      backend: "kv",
+      recentClicks: list,
+      goalTotals: [],
+      sentinelLogs: [],
+    });
+  }
+
+  const url = new URL(req.url);
+  const filterSlug = url.searchParams.get("slug")?.trim().toLowerCase() || null;
+
+  try {
+    const clicksRes = filterSlug
+      ? await env.DB.prepare(
+          "SELECT slug, ts as timestamp, country, device, referrer, destination, split_label FROM click_events WHERE LOWER(slug) = ? ORDER BY ts DESC LIMIT 50"
+        )
+          .bind(filterSlug)
+          .all()
+      : await env.DB.prepare(
+          "SELECT slug, ts as timestamp, country, device, referrer, destination, split_label FROM click_events ORDER BY ts DESC LIMIT 50"
+        ).all();
+
+    const goalsRes = filterSlug
+      ? await env.DB.prepare(
+          "SELECT goal, COUNT(*) as count FROM goal_conversions WHERE LOWER(slug) = ? GROUP BY goal ORDER BY count DESC"
+        )
+          .bind(filterSlug)
+          .all()
+      : await env.DB.prepare(
+          "SELECT goal, COUNT(*) as count FROM goal_conversions GROUP BY goal ORDER BY count DESC"
+        ).all();
+
+    const sentinelRes = filterSlug
+      ? await env.DB.prepare(
+          "SELECT slug, ok, status, latency_ms, checked_at FROM sentinel_logs WHERE LOWER(slug) = ? ORDER BY checked_at DESC LIMIT 25"
+        )
+          .bind(filterSlug)
+          .all()
+      : await env.DB.prepare(
+          "SELECT slug, ok, status, latency_ms, checked_at FROM sentinel_logs ORDER BY checked_at DESC LIMIT 25"
+        ).all();
+
+    return json({
+      ok: true,
+      backend: "d1",
+      recentClicks: clicksRes.results || [],
+      goalTotals: goalsRes.results || [],
+      sentinelLogs: sentinelRes.results || [],
+    });
+  } catch (e: any) {
+    return err(`D1 query failed: ${e?.message || "unknown error"}`, 500);
+  }
 }
 
 async function handleExportAnalytics(
@@ -3927,6 +2327,7 @@ async function handleImport(req: Request, env: Env, ctx: ExecutionContext) {
       deviceRoutes,
       splits,
       healthStatus: item.healthStatus ?? null,
+      workspace: normalizeWorkspace(item.workspace),
     };
 
     await saveUrlRecord(env, slug, record);
@@ -3938,28 +2339,6 @@ async function handleImport(req: Request, env: Env, ctx: ExecutionContext) {
 }
 
 // ─── Redirect, Unlock, & Public Stats Handlers ────────────────────────────────
-
-function trimTopRecord(rec: Record<string, number>, maxKeys: number): Record<string, number> {
-  const entries = Object.entries(rec);
-  if (entries.length <= maxKeys) return rec;
-  let otherTotal = rec.other || 0;
-  const nonOther = entries
-    .filter(([k]) => k !== "other")
-    .sort((a, b) => b[1] - a[1]);
-  const keepLimit = Math.max(1, maxKeys - 1);
-  const kept = nonOther.slice(0, keepLimit);
-  for (let i = keepLimit; i < nonOther.length; i++) {
-    otherTotal += nonOther[i][1];
-  }
-  const out: Record<string, number> = {};
-  for (const [k, v] of kept) {
-    out[k] = v;
-  }
-  if (otherTotal > 0) {
-    out.other = otherTotal;
-  }
-  return out;
-}
 
 function applyHumanHit(data: URLData, req: Request, splitVariantUrl?: string) {
   const now = new Date();
@@ -4764,6 +3143,10 @@ async function handleCreateDomain(req: Request, env: Env, ctx: ExecutionContext)
     rootRedirect,
     custom404Html: typeof body.custom404Html === "string" ? body.custom404Html : null,
     status: "active",
+    dnsVerified: false,
+    dnsRecordType: null,
+    dnsTarget: null,
+    lastCheckedAt: null,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
@@ -4779,6 +3162,95 @@ async function handleCreateDomain(req: Request, env: Env, ctx: ExecutionContext)
   }
 
   return json({ ok: true, domain: record }, 201);
+}
+
+async function handleVerifyDomain(
+  domain: string,
+  req: Request,
+  env: Env,
+  ctx: ExecutionContext
+): Promise<Response> {
+  const auth = await authenticateApiRequest(req, env, ctx);
+  if (!auth.ok) return auth.response!;
+
+  const cleanDomain = decodeURIComponent(domain)
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/.*$/, "")
+    .toLowerCase()
+    .trim();
+
+  const raw = await env.URL_KV.get(`domain:${cleanDomain}`);
+  if (!raw) return err("Custom domain not found", 404);
+
+  let record: CustomDomainRecord;
+  try {
+    record = JSON.parse(raw);
+  } catch {
+    return err("Corrupted domain record", 500);
+  }
+
+  let dnsVerified = false;
+  let dnsRecordType: string | null = null;
+  let dnsTarget: string | null = null;
+  const answers: Array<{ type: string; data: string }> = [];
+
+  const queryDoh = async (type: "CNAME" | "A") => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    try {
+      const res = await fetch(
+        `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(cleanDomain)}&type=${type}`,
+        {
+          signal: controller.signal,
+          headers: { Accept: "application/dns-json" },
+        }
+      );
+      if (!res.ok) return [];
+      const payload = (await res.json()) as { Answer?: Array<{ type: number; data: string }> };
+      return payload.Answer || [];
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const cnameAnswers = await queryDoh("CNAME");
+  for (const ans of cnameAnswers) {
+    if (ans.data) {
+      answers.push({ type: "CNAME", data: String(ans.data).replace(/\.$/, "") });
+    }
+  }
+  if (answers.length === 0) {
+    const aAnswers = await queryDoh("A");
+    for (const ans of aAnswers) {
+      if (ans.data) {
+        answers.push({ type: "A", data: String(ans.data) });
+      }
+    }
+  }
+
+  if (answers.length > 0) {
+    dnsVerified = true;
+    dnsRecordType = answers[0].type;
+    dnsTarget = answers[0].data;
+  }
+
+  record.dnsVerified = dnsVerified;
+  record.dnsRecordType = dnsRecordType;
+  record.dnsTarget = dnsTarget;
+  record.lastCheckedAt = new Date().toISOString();
+  record.updatedAt = record.lastCheckedAt;
+  record.status = dnsVerified ? "active" : "pending";
+
+  await env.URL_KV.put(`domain:${cleanDomain}`, JSON.stringify(record));
+
+  return json({
+    ok: true,
+    verified: dnsVerified,
+    domain: record,
+    answers,
+  });
 }
 
 async function handleDeleteDomain(domain: string, req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -5681,6 +4153,11 @@ async function handleRoute(
   }
   if (path === "/api/domains" && req.method === "GET") return handleListDomains(req, env, ctx);
   if (path === "/api/domains" && req.method === "POST") return handleCreateDomain(req, env, ctx);
+  if (path.startsWith("/api/domains/") && path.endsWith("/verify") && req.method === "POST") {
+    const domain = path.slice("/api/domains/".length, -"/verify".length);
+    if (!domain) return err("Invalid domain", 400);
+    return handleVerifyDomain(domain, req, env, ctx);
+  }
   if (path.startsWith("/api/domains/") && req.method === "DELETE") {
     const domain = path.slice("/api/domains/".length);
     if (!domain) return err("Invalid domain", 400);
@@ -5690,6 +4167,8 @@ async function handleRoute(
   if (path === "/api/settings/webhooks" && req.method === "POST") return handleSaveWebhookSettings(req, env, ctx);
   if (path === "/api/settings/webhooks/test" && req.method === "POST") return handleTestWebhook(req, env, ctx);
   if (path === "/api/list" && req.method === "GET") return handleList(env, req, ctx);
+  if (path === "/api/workspaces" && req.method === "GET") return handleListWorkspaces(env, req, ctx);
+  if (path === "/api/telemetry/d1" && req.method === "GET") return handleTelemetryD1(req, env, ctx);
   if (path === "/api/ai/suggest" && req.method === "POST") return handleAiSuggest(req, env, ctx);
   if (path === "/api/ai/metadata" && req.method === "POST") return handleAiMetadata(req, env, ctx);
   if (path === "/api/shorten" && req.method === "POST") return handleShorten(req, env, ctx);
