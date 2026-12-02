@@ -3944,13 +3944,13 @@ async function handleRoute(
     .trim();
 
   let customDomain: CustomDomainRecord | null = null;
-  if (hostHeader) {
-    const rawDomain = await env.URL_KV.get(`domain:${hostHeader}`);
-    if (rawDomain) {
-      try {
+  if (hostHeader && env?.URL_KV) {
+    try {
+      const rawDomain = await env.URL_KV.get(`domain:${hostHeader}`);
+      if (rawDomain) {
         customDomain = JSON.parse(rawDomain);
-      } catch {}
-    }
+      }
+    } catch {}
   }
 
   if (customDomain && (path === "/" || path === "") && customDomain.rootRedirect) {

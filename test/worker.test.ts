@@ -3405,5 +3405,12 @@ describe("TinyLink Worker", () => {
     const dashHtml = await (await worker.fetch!(makeRequest("/"), env, ctx)).text();
     expect(dashHtml).toContain('id="workspaceInput"');
     expect(dashHtml).toContain('id="workspaceFilterSelect"');
+
+    // 5. Defensive Pages guard: /api/health and /icon.svg do not crash when URL_KV binding is missing
+    const partialEnv = { ADMIN_TOKEN: "test-secret-token" } as unknown as Env;
+    const healthMissingKv = await worker.fetch!(makeRequest("/api/health"), partialEnv, ctx);
+    expect(healthMissingKv.status).toBe(200);
+    const iconMissingKv = await worker.fetch!(makeRequest("/icon.svg"), partialEnv, ctx);
+    expect(iconMissingKv.status).toBe(200);
   });
 });
