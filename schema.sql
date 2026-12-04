@@ -32,3 +32,14 @@ CREATE TABLE IF NOT EXISTS sentinel_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_sentinel_logs_slug_ts ON sentinel_logs(slug, checked_at DESC);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id TEXT PRIMARY KEY,
+  actor TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target TEXT NOT NULL,
+  details TEXT,
+  ts TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_logs(ts DESC);

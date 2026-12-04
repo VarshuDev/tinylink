@@ -125,6 +125,7 @@ import type {
   ApiKeyRecord,
   ApiKeyScope,
   AnalyticsResponse,
+  AuditLogEntry,
   BioLead,
   BioLeadCapture,
   BioLinkItem,
@@ -1061,6 +1062,12 @@ async function handleShorten(req: Request, env: Env, ctx: ExecutionContext) {
   };
 
   await saveUrlRecord(env, slug!, data);
+  await recordAuditEvent(env, {
+    actor: resolveActor(auth),
+    action: "link.create",
+    target: slug!,
+    details: url,
+  });
 
   const origin = getRequestOrigin(req);
   const shortUrl = `${origin}/${slug!}`;
@@ -1453,6 +1460,12 @@ async function handleUpdate(slug: string, env: Env, req: Request, ctx: Execution
   }
 
   await saveUrlRecord(env, slug, data);
+  await recordAuditEvent(env, {
+    actor: resolveActor(auth),
+    action: "link.update",
+    target: slug,
+    details: data.originalUrl,
+  });
 
   return json({
     slug,
@@ -1495,6 +1508,11 @@ async function handleDelete(slug: string, env: Env, req: Request, ctx: Execution
   if (!raw) return err("URL not found", 404);
 
   await env.URL_KV.delete(key(slug));
+  await recordAuditEvent(env, {
+    actor: resolveActor(auth),
+    action: "link.delete",
+    target: slug,
+  });
   return json({ deleted: slug });
 }
 
@@ -2085,6 +2103,197 @@ async function handleTelemetryD1(req: Request, env: Env, ctx: ExecutionContext):
   }
 }
 
+const AUDIT_LOGS_KV_KEY = "audit:recent";
+
+function resolveActor(auth: { apiKey?: ApiKeyRecord }): string {
+  return auth.apiKey ? `key:${auth.apiKey.name}` : "admin";
+}
+
+async function recordAuditEvent(
+  env: Env,
+  entry: Omit<AuditLogEntry, "id" | "ts">
+): Promise<void> {
+  const fullEntry: AuditLogEntry = {
+    id: crypto.randomUUID(),
+    actor: entry.actor,
+    action: entry.action,
+    target: entry.target,
+    details: entry.details ?? null,
+    ts: new Date().toISOString(),
+  };
+
+  if (env.DB) {
+    try {
+      await env.DB.prepare(
+        "INSERT INTO audit_logs (id, actor, action, target, details, ts) VALUES (?, ?, ?, ?, ?, ?)"
+      )
+        .bind(fullEntry.id, fullEntry.actor, fullEntry.action, fullEntry.target, fullEntry.details, fullEntry.ts)
+        .run();
+    } catch {}
+  }
+
+  try {
+    const raw = await env.URL_KV.get(AUDIT_LOGS_KV_KEY);
+    const list: AuditLogEntry[] = raw ? JSON.parse(raw) : [];
+    list.unshift(fullEntry);
+    if (list.length > 100) list.length = 100;
+    await env.URL_KV.put(AUDIT_LOGS_KV_KEY, JSON.stringify(list));
+  } catch {}
+}
+
+async function handleGetAudit(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const auth = await authenticateApiRequest(req, env, ctx, "read:analytics");
+  if (!auth.ok) return auth.response!;
+
+  const url = new URL(req.url);
+  const limitRaw = Number(url.searchParams.get("limit") || "50");
+  const limit = Number.isFinite(limitRaw) ? Math.min(200, Math.max(1, Math.floor(limitRaw))) : 50;
+  const actionFilter = url.searchParams.get("action")?.trim() || null;
+
+  if (env.DB) {
+    try {
+      const res = actionFilter
+        ? await env.DB.prepare(
+            "SELECT id, actor, action, target, details, ts FROM audit_logs WHERE action = ? ORDER BY ts DESC LIMIT ?"
+          )
+            .bind(actionFilter, limit)
+            .all<AuditLogEntry>()
+        : await env.DB.prepare(
+            "SELECT id, actor, action, target, details, ts FROM audit_logs ORDER BY ts DESC LIMIT ?"
+          )
+            .bind(limit)
+            .all<AuditLogEntry>();
+      if (res && Array.isArray(res.results)) {
+        return json({ ok: true, backend: "d1", logs: res.results });
+      }
+    } catch {}
+  }
+
+  const raw = await env.URL_KV.get(AUDIT_LOGS_KV_KEY);
+  let logs: AuditLogEntry[] = raw ? JSON.parse(raw) : [];
+  if (actionFilter) logs = logs.filter((l) => l.action === actionFilter);
+  return json({ ok: true, backend: "kv", logs: logs.slice(0, limit) });
+}
+
+async function fetchRecentClicksForLive(env: Env, filterSlug: string | null): Promise<ClickStreamEntry[]> {
+  if (env.DB) {
+    try {
+      const stmt = filterSlug
+        ? env.DB.prepare(
+            "SELECT slug, ts as timestamp, country, device, referrer, destination, split_label FROM click_events WHERE LOWER(slug) = ? ORDER BY ts DESC LIMIT 20"
+          ).bind(filterSlug)
+        : env.DB.prepare(
+            "SELECT slug, ts as timestamp, country, device, referrer, destination, split_label FROM click_events ORDER BY ts DESC LIMIT 20"
+          );
+      const res = await stmt.all<ClickStreamEntry>();
+      if (res && Array.isArray(res.results)) return res.results;
+    } catch {}
+  }
+  const raw = await env.URL_KV.get(RECENT_CLICKS_KEY);
+  const list: ClickStreamEntry[] = raw ? JSON.parse(raw) : [];
+  return filterSlug ? list.filter((c) => c.slug.toLowerCase() === filterSlug).slice(0, 20) : list.slice(0, 20);
+}
+
+async function handleStreamLive(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const auth = await authenticateApiRequest(req, env, ctx, "read:analytics");
+  if (!auth.ok) return auth.response!;
+
+  const url = new URL(req.url);
+  const filterSlug = url.searchParams.get("slug")?.trim().toLowerCase() || null;
+  const onceMode = url.searchParams.get("once") === "1";
+
+  const encoder = new TextEncoder();
+  const seen = new Set<string>();
+  let closed = false;
+  let timer: ReturnType<typeof setInterval> | null = null;
+
+  const formatSse = (eventName: string, payload: unknown) =>
+    encoder.encode(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
+
+  const clickSig = (c: ClickStreamEntry) => `${c.slug}|${c.timestamp}|${c.country}|${c.device}`;
+
+  const cleanup = (controller?: ReadableStreamDefaultController<Uint8Array>) => {
+    if (closed) return;
+    closed = true;
+    if (timer !== null) {
+      clearInterval(timer);
+      timer = null;
+    }
+    try {
+      controller?.close();
+    } catch {}
+  };
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      req.signal?.addEventListener("abort", () => cleanup(controller));
+      try {
+        const initial = await fetchRecentClicksForLive(env, filterSlug);
+        for (const item of initial) seen.add(clickSig(item));
+        controller.enqueue(
+          formatSse("snapshot", {
+            ok: true,
+            ts: new Date().toISOString(),
+            clicks: initial,
+          })
+        );
+      } catch (e: any) {
+        controller.enqueue(formatSse("error", { message: e?.message || "Failed to load snapshot" }));
+      }
+
+      if (onceMode || closed) {
+        cleanup(controller);
+        return;
+      }
+
+      let ticks = 0;
+      const maxTicks = 8;
+      timer = setInterval(async () => {
+        if (closed || req.signal?.aborted) {
+          cleanup(controller);
+          return;
+        }
+        ticks++;
+        try {
+          const latest = await fetchRecentClicksForLive(env, filterSlug);
+          const fresh: ClickStreamEntry[] = [];
+          for (const item of latest) {
+            const sig = clickSig(item);
+            if (!seen.has(sig)) {
+              seen.add(sig);
+              fresh.push(item);
+            }
+          }
+          if (fresh.length > 0) {
+            for (const c of fresh.reverse()) {
+              controller.enqueue(formatSse("click", c));
+            }
+          } else {
+            controller.enqueue(encoder.encode(`: keepalive ${Date.now()}\n\n`));
+          }
+        } catch {}
+
+        if (ticks >= maxTicks) {
+          cleanup(controller);
+        }
+      }, 3000);
+    },
+    cancel() {
+      cleanup();
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-store, must-revalidate",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    },
+  });
+}
+
 async function handleExportAnalytics(
   slug: string,
   env: Env,
@@ -2217,7 +2426,105 @@ async function handleBulkDelete(req: Request, env: Env, ctx: ExecutionContext) {
   if (!uniqueSlugs.length) return err("No valid slugs provided");
 
   await Promise.all(uniqueSlugs.map((slug) => env.URL_KV.delete(key(slug))));
+  await recordAuditEvent(env, {
+    actor: resolveActor(auth),
+    action: "link.bulk_delete",
+    target: `${uniqueSlugs.length} links`,
+    details: JSON.stringify(uniqueSlugs),
+  });
   return json({ deleted: uniqueSlugs, count: uniqueSlugs.length });
+}
+
+async function handleBatchUpdate(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const auth = await authenticateApiRequest(req, env, ctx, "write:links");
+  if (!auth.ok) return auth.response!;
+
+  let body: {
+    slugs?: unknown;
+    workspace?: unknown;
+    addTags?: unknown;
+    removeTags?: unknown;
+  };
+  const bodyParsed = await readBoundedJson<typeof body>(req);
+  if (bodyParsed.error || !bodyParsed.data) {
+    return err(bodyParsed.error || "Invalid JSON body", bodyParsed.status || 400);
+  }
+  body = bodyParsed.data;
+
+  if (!Array.isArray(body.slugs) || body.slugs.length === 0) {
+    return err("Provide a non-empty 'slugs' array");
+  }
+  if (body.slugs.length > 50) {
+    return err("Batch update is limited to 50 links per request");
+  }
+
+  const uniqueSlugs = Array.from(
+    new Set(body.slugs.filter((s): s is string => typeof s === "string" && SLUG_RE.test(s)))
+  );
+  if (!uniqueSlugs.length) return err("No valid slugs provided");
+
+  const hasWorkspace = Object.prototype.hasOwnProperty.call(body, "workspace");
+  const nextWorkspace = hasWorkspace ? normalizeWorkspace(body.workspace) : undefined;
+  const tagsToAdd = Array.isArray(body.addTags) ? normalizeTags(body.addTags) : [];
+  const tagsToRemove = Array.isArray(body.removeTags)
+    ? new Set(normalizeTags(body.removeTags).map((t) => t.toLowerCase()))
+    : new Set<string>();
+
+  if (!hasWorkspace && tagsToAdd.length === 0 && tagsToRemove.size === 0) {
+    return err("Specify 'workspace', 'addTags', or 'removeTags' to update");
+  }
+
+  const now = new Date();
+  const updated: URLListEntry[] = [];
+  const notFound: string[] = [];
+
+  for (const slug of uniqueSlugs) {
+    const raw = await env.URL_KV.get(key(slug));
+    if (!raw) {
+      notFound.push(slug);
+      continue;
+    }
+    const data: URLData = JSON.parse(raw);
+    if (hasWorkspace) {
+      data.workspace = nextWorkspace ?? undefined;
+    }
+    if (tagsToAdd.length > 0 || tagsToRemove.size > 0) {
+      const existingTags = Array.isArray(data.tags) ? data.tags : [];
+      const merged = new Map<string, string>();
+      for (const t of existingTags) {
+        if (!tagsToRemove.has(t.toLowerCase())) {
+          merged.set(t.toLowerCase(), t);
+        }
+      }
+      for (const t of tagsToAdd) {
+        if (!tagsToRemove.has(t.toLowerCase())) {
+          merged.set(t.toLowerCase(), t);
+        }
+      }
+      data.tags = Array.from(merged.values()).slice(0, 10);
+    }
+    await saveUrlRecord(env, slug, data);
+    updated.push(toListEntry(slug, data, now));
+  }
+
+  await recordAuditEvent(env, {
+    actor: resolveActor(auth),
+    action: "link.batch_update",
+    target: `${updated.length} links`,
+    details: JSON.stringify({
+      updatedSlugs: updated.map((u) => u.slug),
+      workspace: hasWorkspace ? nextWorkspace : undefined,
+      addTags: tagsToAdd,
+      removeTags: Array.from(tagsToRemove),
+    }),
+  });
+
+  return json({
+    ok: true,
+    count: updated.length,
+    updated,
+    notFound,
+  });
 }
 
 async function handleImport(req: Request, env: Env, ctx: ExecutionContext) {
@@ -2441,7 +2748,10 @@ async function handleRedirect(
     );
   }
 
+  const kvStart = Date.now();
   const raw = await env.URL_KV.get(key(slug));
+  const kvDur = Math.max(0, Date.now() - kvStart);
+  const timingHeaders = { "Server-Timing": `kv;dur=${kvDur}` };
 
   if (!raw) {
     if (customDomain?.custom404Html) {
@@ -2465,7 +2775,7 @@ async function handleRedirect(
 
   if (isLinkPending(data)) {
     if (data.fallbackUrl) {
-      return safeRedirect(data.fallbackUrl, 302);
+      return safeRedirect(data.fallbackUrl, 302, undefined, timingHeaders);
     }
     return new Response(
       renderStatusPage({
@@ -2482,7 +2792,7 @@ async function handleRedirect(
   if (isLinkExpired(data)) {
     dispatchWebhookEvent(env, ctx, "link.expired", slug, data, req, data.originalUrl);
     if (data.expiredAction === "redirect" && data.expiredUrl) {
-      return safeRedirect(data.expiredUrl, 302);
+      return safeRedirect(data.expiredUrl, 302, undefined, timingHeaders);
     }
     return new Response(
       renderStatusPage({
@@ -2651,7 +2961,7 @@ async function handleRedirect(
         }
       );
     }
-    return safeRedirect(targetUrl, 303);
+    return safeRedirect(targetUrl, 303, undefined, timingHeaders);
   }
 
   // Handle social preview bots / unfurlers cleanly without inflating human click stats or burning single-use links
@@ -2692,7 +3002,7 @@ async function handleRedirect(
       );
     }
 
-    return safeRedirect(targetUrl, 302, "private, max-age=90");
+    return safeRedirect(targetUrl, 302, "private, max-age=90", timingHeaders);
   }
 
   // Password gate on GET when link is password protected
@@ -2793,7 +3103,7 @@ async function handleRedirect(
     );
   }
 
-  return safeRedirect(targetUrl, 302);
+  return safeRedirect(targetUrl, 302, undefined, timingHeaders);
 }
 
 async function handlePublicStats(slug: string, req: Request, env: Env): Promise<Response> {
@@ -3047,6 +3357,13 @@ async function handleCreateApiKey(req: Request, env: Env, ctx: ExecutionContext)
   keysIndex.unshift(record);
   await env.URL_KV.put("apikeys:index", JSON.stringify(keysIndex));
 
+  await recordAuditEvent(env, {
+    actor: resolveActor(auth),
+    action: "apikey.create",
+    target: record.name,
+    details: `scopes=${finalScopes.join(",")}`,
+  });
+
   return json({ ok: true, key: record, token: rawToken }, 201);
 }
 
@@ -3073,6 +3390,12 @@ async function handleDeleteApiKey(id: string, req: Request, env: Env, ctx: Execu
   await env.URL_KV.delete(`apikey:${existing.keyHash}`);
   const filtered = keysIndex.filter((k) => k.id !== id);
   await env.URL_KV.put("apikeys:index", JSON.stringify(filtered));
+
+  await recordAuditEvent(env, {
+    actor: resolveActor(auth),
+    action: "apikey.delete",
+    target: existing.name || id,
+  });
 
   return json({ ok: true, deleted: id });
 }
@@ -3161,6 +3484,12 @@ async function handleCreateDomain(req: Request, env: Env, ctx: ExecutionContext)
     await env.URL_KV.put("domains:index", JSON.stringify(domainNames));
   }
 
+  await recordAuditEvent(env, {
+    actor: resolveActor(auth),
+    action: "domain.create",
+    target: cleanDomain,
+  });
+
   return json({ ok: true, domain: record }, 201);
 }
 
@@ -3245,6 +3574,13 @@ async function handleVerifyDomain(
 
   await env.URL_KV.put(`domain:${cleanDomain}`, JSON.stringify(record));
 
+  await recordAuditEvent(env, {
+    actor: resolveActor(auth),
+    action: "domain.verify",
+    target: cleanDomain,
+    details: dnsVerified ? `verified:${dnsRecordType || "DNS"}` : "pending",
+  });
+
   return json({
     ok: true,
     verified: dnsVerified,
@@ -3264,6 +3600,12 @@ async function handleDeleteDomain(domain: string, req: Request, env: Env, ctx: E
   const domainNames: string[] = indexRaw ? JSON.parse(indexRaw) : [];
   const filtered = domainNames.filter((d) => d !== cleanDomain);
   await env.URL_KV.put("domains:index", JSON.stringify(filtered));
+
+  await recordAuditEvent(env, {
+    actor: resolveActor(auth),
+    action: "domain.delete",
+    target: cleanDomain,
+  });
 
   return json({ ok: true, deleted: cleanDomain });
 }
@@ -4169,12 +4511,14 @@ async function handleRoute(
   if (path === "/api/list" && req.method === "GET") return handleList(env, req, ctx);
   if (path === "/api/workspaces" && req.method === "GET") return handleListWorkspaces(env, req, ctx);
   if (path === "/api/telemetry/d1" && req.method === "GET") return handleTelemetryD1(req, env, ctx);
+  if (path === "/api/audit" && req.method === "GET") return handleGetAudit(req, env, ctx);
   if (path === "/api/ai/suggest" && req.method === "POST") return handleAiSuggest(req, env, ctx);
   if (path === "/api/ai/metadata" && req.method === "POST") return handleAiMetadata(req, env, ctx);
   if (path === "/api/shorten" && req.method === "POST") return handleShorten(req, env, ctx);
   if (path === "/api/campaigns" && req.method === "POST") return handleCreateCampaign(req, env, ctx);
   if (path === "/api/sentinel/scan" && req.method === "POST") return handleSentinelScan(req, env, ctx);
   if (path === "/api/bulk-delete" && req.method === "POST") return handleBulkDelete(req, env, ctx);
+  if (path === "/api/links/batch-update" && req.method === "POST") return handleBatchUpdate(req, env, ctx);
   if (path === "/api/import" && req.method === "POST") return handleImport(req, env, ctx);
   if (path === "/api/qr" && req.method === "POST") return handleGenerateQr(req, env, ctx);
   if (path.startsWith("/api/qr/") && req.method === "GET") {
@@ -4183,6 +4527,7 @@ async function handleRoute(
     return handleGetQr(slug, req, env);
   }
   if (path === "/api/stream/clicks" && req.method === "GET") return handleStreamClicks(req, env, ctx);
+  if (path === "/api/stream/live" && req.method === "GET") return handleStreamLive(req, env, ctx);
   if (path === "/api/goals/track" && req.method === "POST") return handleTrackGoal(req, env, ctx);
   if (path.startsWith("/api/analytics/") && req.method === "GET") {
     const rest = path.slice("/api/analytics/".length);

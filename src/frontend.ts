@@ -5,6 +5,7 @@ export function renderDashboardHtml(authRequired: boolean): string {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TinyLink — Link Console &amp; Analytics</title>
+<meta name="description" content="TinyLink Edge Console — Cloudflare Workers URL shortener with smart routing, A/B splits, D1 telemetry, SSE live click stream, and zero-trust admin controls.">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -2279,6 +2280,12 @@ export function renderDashboardHtml(authRequired: boolean): string {
         <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="128" cy="128" r="96"/><line x1="128" y1="80" x2="128" y2="136"/><circle cx="128" cy="172" r="8" fill="currentColor"/></svg>
         <span class="domain-btn-label">Custom Domain</span>
       </button>
+      <button type="button" class="btn btn-ghost btn-icon" id="liveStreamBtn" hidden aria-label="Live Click Stream" title="Real-Time SSE Click Stream">
+        <svg width="17" height="17" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="24 128 72 128 104 48 152 208 184 128 232 128"/></svg>
+      </button>
+      <button type="button" class="btn btn-ghost btn-icon" id="auditLogBtn" hidden aria-label="Edge Audit Log" title="Control Plane Audit Trail">
+        <svg width="17" height="17" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M40,128V48a8,8,0,0,1,8-8H208a8,8,0,0,1,8,8v80c0,72-88,104-88,104S40,200,40,128Z"/><line x1="88" y1="104" x2="168" y2="104"/><line x1="88" y1="140" x2="144" y2="140"/></svg>
+      </button>
       <button type="button" class="btn btn-ghost btn-icon" id="apiKeysBtn" hidden aria-label="Developer Platform &amp; API Keys" title="Scoped API Keys &amp; OpenAPI Docs">
         <svg width="17" height="17" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="40" y="88" width="176" height="128" rx="8"/><circle cx="128" cy="152" r="16"/><line x1="128" y1="168" x2="128" y2="188"/></svg>
       </button>
@@ -2305,7 +2312,7 @@ export function renderDashboardHtml(authRequired: boolean): string {
     <div class="vault-icon" aria-hidden="true">
       <svg width="24" height="24" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><rect x="40" y="88" width="176" height="128" rx="8"/><path d="M92,88V52a36,36,0,0,1,72,0V88"/><circle cx="128" cy="152" r="12"/></svg>
     </div>
-    <h1 class="vault-title" id="vaultHeading">Unlock TinyLink Console</h1>
+    <h2 class="vault-title" id="vaultHeading">Unlock TinyLink Console</h2>
     <p class="vault-desc">This instance is password protected. Enter your admin token to create links and inspect analytics.</p>
 
     <div class="alert-box" id="authError" role="alert" tabindex="-1" hidden>
@@ -2314,7 +2321,7 @@ export function renderDashboardHtml(authRequired: boolean): string {
     </div>
 
     <form id="authForm">
-      <input type="text" name="username" autocomplete="username" value="tinylink-admin" class="sr-only" tabindex="-1" aria-hidden="true">
+      <input type="text" name="username" autocomplete="username" value="tinylink-admin" aria-label="Admin username" class="sr-only" tabindex="-1" aria-hidden="true">
       <label for="adminToken" class="sr-only">Admin Token</label>
       <div class="input-wrap" style="margin-bottom:14px;">
         <input
@@ -2507,7 +2514,7 @@ export function renderDashboardHtml(authRequired: boolean): string {
                     <option value="100">100 clicks</option>
                     <option value="custom">Custom count...</option>
                   </select>
-                  <input type="number" id="maxClicksCustom" class="adv-input mono" min="1" max="1000000" placeholder="Count" hidden style="width:110px;">
+                  <input type="number" id="maxClicksCustom" class="adv-input mono" aria-label="Custom click count" min="1" max="1000000" placeholder="Count" hidden style="width:110px;">
                 </div>
               </div>
               <div class="adv-field">
@@ -2521,7 +2528,7 @@ export function renderDashboardHtml(authRequired: boolean): string {
                     <option value="message">Show 410 Notice</option>
                     <option value="redirect">Redirect to URL</option>
                   </select>
-                  <input type="url" id="expiredUrlInput" class="adv-input" placeholder="https://example.com/waitlist" style="flex:1;" hidden>
+                  <input type="url" id="expiredUrlInput" class="adv-input" aria-label="Expired redirect URL" placeholder="https://example.com/waitlist" style="flex:1;" hidden>
                 </div>
               </div>
             </div>
@@ -2834,7 +2841,7 @@ export function renderDashboardHtml(authRequired: boolean): string {
               </button>
             </div>
           </div>
-          <input type="file" id="importFileInput" accept=".json,application/json" hidden>
+          <input type="file" id="importFileInput" accept=".json,application/json" aria-label="Import JSON backup file" hidden>
         </div>
       </div>
 
@@ -2860,6 +2867,8 @@ export function renderDashboardHtml(authRequired: boolean): string {
         <div class="bulk-bar-actions">
           <button type="button" class="btn btn-secondary btn-sm" id="selectExpiredBtn" hidden>Select Expired</button>
           <button type="button" class="btn btn-secondary btn-sm" id="bulkExportBtn" hidden>Export JSON</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="bulkWorkspaceBtn" hidden>Move Workspace</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="bulkTagBtn" hidden>Add Tag</button>
           <button type="button" class="btn btn-danger btn-sm" id="bulkDeleteBtn" hidden>Delete Selected</button>
           <button type="button" class="btn btn-secondary btn-sm" id="bulkCancelDelBtn" hidden>Cancel</button>
           <button type="button" class="btn btn-danger-solid btn-sm" id="bulkConfirmDelBtn" hidden>Confirm Delete</button>
@@ -3010,6 +3019,9 @@ export const DASHBOARD_APP_JS = `(function() {
   var themeColorMeta = document.getElementById('themeColorMeta');
   var domainHelpBtn = document.getElementById('domainHelpBtn');
   var apiKeysBtn = document.getElementById('apiKeysBtn');
+  var liveStreamBtn = document.getElementById('liveStreamBtn');
+  var auditLogBtn = document.getElementById('auditLogBtn');
+  var activeEventSource = null;
   var webhooksBtn = document.getElementById('webhooksBtn');
   var shortcutsBtn = document.getElementById('shortcutsBtn');
   var lockBtn = document.getElementById('lockBtn');
@@ -3133,6 +3145,8 @@ export const DASHBOARD_APP_JS = `(function() {
   var bulkStatusText = document.getElementById('bulkStatusText');
   var selectExpiredBtn = document.getElementById('selectExpiredBtn');
   var bulkExportBtn = document.getElementById('bulkExportBtn');
+  var bulkWorkspaceBtn = document.getElementById('bulkWorkspaceBtn');
+  var bulkTagBtn = document.getElementById('bulkTagBtn');
   var bulkDeleteBtn = document.getElementById('bulkDeleteBtn');
   var bulkCancelDelBtn = document.getElementById('bulkCancelDelBtn');
   var bulkConfirmDelBtn = document.getElementById('bulkConfirmDelBtn');
@@ -3307,6 +3321,8 @@ export const DASHBOARD_APP_JS = `(function() {
     lockBtn.hidden = true;
     shortcutsBtn.hidden = true;
     webhooksBtn.hidden = true;
+    if (liveStreamBtn) liveStreamBtn.hidden = true;
+    if (auditLogBtn) auditLogBtn.hidden = true;
     if (apiKeysBtn) apiKeysBtn.hidden = true;
     authVault.hidden = false;
     if (errorMsg) {
@@ -3377,6 +3393,8 @@ export const DASHBOARD_APP_JS = `(function() {
     lockBtn.hidden = !AUTH_REQUIRED;
     shortcutsBtn.hidden = false;
     webhooksBtn.hidden = false;
+    if (liveStreamBtn) liveStreamBtn.hidden = false;
+    if (auditLogBtn) auditLogBtn.hidden = false;
     if (apiKeysBtn) apiKeysBtn.hidden = false;
     if (domainHelpBtn) {
       if (window.location.hostname.endsWith('.workers.dev')) {
@@ -4501,6 +4519,8 @@ export const DASHBOARD_APP_JS = `(function() {
         : selCount + ' selected';
       selectExpiredBtn.hidden = true;
       bulkExportBtn.hidden = bulkConfirming;
+      if (bulkWorkspaceBtn) bulkWorkspaceBtn.hidden = bulkConfirming;
+      if (bulkTagBtn) bulkTagBtn.hidden = bulkConfirming;
       bulkDeleteBtn.hidden = bulkConfirming;
       bulkCancelDelBtn.hidden = !bulkConfirming;
       bulkConfirmDelBtn.hidden = !bulkConfirming;
@@ -4510,6 +4530,8 @@ export const DASHBOARD_APP_JS = `(function() {
       bulkStatusText.textContent = inactiveCount + (inactiveCount === 1 ? ' expired or used link' : ' expired or used links');
       selectExpiredBtn.hidden = false;
       bulkExportBtn.hidden = true;
+      if (bulkWorkspaceBtn) bulkWorkspaceBtn.hidden = true;
+      if (bulkTagBtn) bulkTagBtn.hidden = true;
       bulkDeleteBtn.hidden = true;
       bulkCancelDelBtn.hidden = true;
       bulkConfirmDelBtn.hidden = true;
@@ -5304,6 +5326,10 @@ export const DASHBOARD_APP_JS = `(function() {
   }
 
   function closeModalElement() {
+    if (activeEventSource) {
+      try { activeEventSource.close(); } catch (e) {}
+      activeEventSource = null;
+    }
     modal.classList.remove('open');
     modalDialog.classList.remove('wide');
     modal.hidden = true;
@@ -5755,6 +5781,297 @@ export const DASHBOARD_APP_JS = `(function() {
       lastTriggerEl = apiKeysBtn;
       openApiKeysModal();
     });
+  }
+
+  if (auditLogBtn) {
+    auditLogBtn.addEventListener('click', function() {
+      lastTriggerEl = auditLogBtn;
+      openAuditModal();
+    });
+  }
+
+  if (liveStreamBtn) {
+    liveStreamBtn.addEventListener('click', function() {
+      lastTriggerEl = liveStreamBtn;
+      openLiveStreamModal();
+    });
+  }
+
+  if (bulkWorkspaceBtn) {
+    bulkWorkspaceBtn.addEventListener('click', function() {
+      if (!selectedSlugs.size) return;
+      lastTriggerEl = bulkWorkspaceBtn;
+      openBatchModal('workspace');
+    });
+  }
+
+  if (bulkTagBtn) {
+    bulkTagBtn.addEventListener('click', function() {
+      if (!selectedSlugs.size) return;
+      lastTriggerEl = bulkTagBtn;
+      openBatchModal('tag');
+    });
+  }
+
+  function openBatchModal(mode) {
+    var count = selectedSlugs.size;
+    var isWorkspace = mode === 'workspace';
+    modalLabel.textContent = isWorkspace ? 'Move Selected Links to Workspace' : 'Add Tag to Selected Links';
+    modalSlug.textContent = count + (count === 1 ? ' link selected' : ' links selected');
+    modalSlug.hidden = false;
+    modalDialog.classList.remove('wide');
+
+    modalBody.innerHTML =
+      '<form id="batchUpdateForm" class="edit-stack" novalidate>' +
+        '<div class="alert-box" id="batchUpdateAlert" role="alert" hidden><span id="batchUpdateAlertText"></span></div>' +
+        '<div class="adv-field">' +
+          '<label for="batchValueInput" class="adv-label">' + (isWorkspace ? 'Target Workspace Name (leave blank to clear)' : 'Tag Name to Add') + '</label>' +
+          '<input type="text" id="batchValueInput" class="input-field" placeholder="' + (isWorkspace ? 'e.g. Q4 Launch' : 'e.g. newsletter') + '" autocomplete="off">' +
+        '</div>' +
+        '<div style="display:flex;justify-content:flex-end;gap:10px;margin-top:8px;">' +
+          '<button type="button" class="btn btn-secondary btn-sm" id="batchCancelBtn">Cancel</button>' +
+          '<button type="submit" class="btn btn-primary btn-sm" id="batchSubmitBtn">' + (isWorkspace ? 'Apply Workspace' : 'Apply Tag') + '</button>' +
+        '</div>' +
+      '</form>';
+
+    openModalElement();
+
+    var form = document.getElementById('batchUpdateForm');
+    var inputEl = document.getElementById('batchValueInput');
+    var cancelBtn = document.getElementById('batchCancelBtn');
+    var submitBtn = document.getElementById('batchSubmitBtn');
+    var alertBox = document.getElementById('batchUpdateAlert');
+    var alertText = document.getElementById('batchUpdateAlertText');
+
+    if (inputEl) inputEl.focus();
+    if (cancelBtn) cancelBtn.addEventListener('click', closeModalElement);
+
+    if (form) {
+      form.addEventListener('submit', async function(e) {
+        e.preventDefault();
+        var rawVal = (inputEl ? inputEl.value : '').trim();
+        if (!isWorkspace && !rawVal) {
+          if (alertText && alertBox) {
+            alertText.textContent = 'Please enter a tag name.';
+            alertBox.hidden = false;
+          }
+          return;
+        }
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+          var slugsArr = Array.from(selectedSlugs).slice(0, 50);
+          var payload = isWorkspace
+            ? { slugs: slugsArr, workspace: rawVal || null }
+            : { slugs: slugsArr, addTags: [rawVal] };
+          var res = await api('/api/links/batch-update', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+          var updatedMap = {};
+          var updatedList = res.updated || [];
+          for (var i = 0; i < updatedList.length; i++) {
+            updatedMap[updatedList[i].slug] = updatedList[i];
+          }
+          for (var j = 0; j < urls.length; j++) {
+            if (updatedMap[urls[j].slug]) {
+              urls[j] = updatedMap[urls[j].slug];
+            }
+          }
+          selectedSlugs.clear();
+          renderWorkspaceFilterUI();
+          renderLinksView();
+          closeModalElement();
+          showToast('Updated ' + (res.count || slugsArr.length) + ' links', 'success');
+        } catch (err) {
+          if (alertText && alertBox) {
+            alertText.textContent = err.message || 'Batch update failed';
+            alertBox.hidden = false;
+          }
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+    }
+  }
+
+  async function openAuditModal() {
+    modalLabel.textContent = 'Control Plane Audit Trail';
+    modalSlug.textContent = 'D1 & KV Activity Log';
+    modalSlug.hidden = false;
+    modalDialog.classList.add('wide');
+
+    modalBody.innerHTML =
+      '<div class="tool-card">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px;">' +
+          '<div style="display:flex;align-items:center;gap:8px;">' +
+            '<label for="auditActionFilter" class="sr-only">Filter audit events by action</label>' +
+            '<select id="auditActionFilter" class="sort-select">' +
+              '<option value="">All Actions</option>' +
+              '<option value="link.create">link.create</option>' +
+              '<option value="link.update">link.update</option>' +
+              '<option value="link.delete">link.delete</option>' +
+              '<option value="link.bulk_delete">link.bulk_delete</option>' +
+              '<option value="link.batch_update">link.batch_update</option>' +
+              '<option value="apikey.create">apikey.create</option>' +
+              '<option value="apikey.delete">apikey.delete</option>' +
+              '<option value="domain.create">domain.create</option>' +
+              '<option value="domain.verify">domain.verify</option>' +
+              '<option value="domain.delete">domain.delete</option>' +
+            '</select>' +
+            '<button type="button" class="btn btn-secondary btn-sm" id="auditRefreshBtn">Refresh</button>' +
+          '</div>' +
+          '<span id="auditBackendBadge" class="badge-pill" style="font-size:0.75rem;">Loading...</span>' +
+        '</div>' +
+        '<div id="auditTableWrap" style="max-height:380px;overflow-y:auto;border:1px solid var(--border);border-radius:var(--radius-sm);">' +
+          '<div style="padding:20px;text-align:center;color:var(--text-muted);">Loading audit events...</div>' +
+        '</div>' +
+      '</div>';
+
+    openModalElement();
+
+    var filterEl = document.getElementById('auditActionFilter');
+    var refreshBtn = document.getElementById('auditRefreshBtn');
+    var badgeEl = document.getElementById('auditBackendBadge');
+    var wrapEl = document.getElementById('auditTableWrap');
+
+    async function fetchAndRenderAudit() {
+      if (!wrapEl) return;
+      var actionVal = filterEl ? filterEl.value : '';
+      var qs = '/api/audit?limit=100' + (actionVal ? '&action=' + encodeURIComponent(actionVal) : '');
+      try {
+        var res = await api(qs);
+        if (badgeEl) badgeEl.textContent = 'Backend: ' + String(res.backend || 'kv').toUpperCase();
+        var logs = res.logs || [];
+        if (!logs.length) {
+          wrapEl.innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-muted);font-size:0.85rem;">No matching control-plane audit events recorded yet.</div>';
+          return;
+        }
+        var rowsHtml = '';
+        for (var i = 0; i < logs.length; i++) {
+          var row = logs[i];
+          rowsHtml +=
+            '<tr style="border-bottom:1px solid var(--border-subtle);">' +
+              '<td style="padding:8px 10px;font-family:var(--font-mono);color:var(--accent);">' + escapeHtml(row.action || '') + '</td>' +
+              '<td style="padding:8px 10px;font-family:var(--font-mono);color:var(--text);">' + escapeHtml(row.target || '') + '</td>' +
+              '<td style="padding:8px 10px;color:var(--text-muted);">' + escapeHtml(row.actor || 'admin') + '</td>' +
+              '<td style="padding:8px 10px;color:var(--text-muted);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(row.details || '-') + '</td>' +
+              '<td style="padding:8px 10px;color:var(--text-muted);white-space:nowrap;">' + escapeHtml(fmtDate(row.ts)) + '</td>' +
+            '</tr>';
+        }
+        wrapEl.innerHTML =
+          '<table style="width:100%;border-collapse:collapse;font-size:0.8rem;">' +
+            '<thead>' +
+              '<tr style="background:var(--surface-2);border-bottom:1px solid var(--border);text-align:left;color:var(--text-muted);">' +
+                '<th style="padding:8px 10px;">Action</th>' +
+                '<th style="padding:8px 10px;">Target</th>' +
+                '<th style="padding:8px 10px;">Actor</th>' +
+                '<th style="padding:8px 10px;">Details</th>' +
+                '<th style="padding:8px 10px;">Timestamp</th>' +
+              '</tr>' +
+            '</thead>' +
+            '<tbody>' + rowsHtml + '</tbody>' +
+          '</table>';
+      } catch (err) {
+        wrapEl.innerHTML = '<div style="padding:20px;text-align:center;color:var(--danger);">Failed to load audit log: ' + escapeHtml(err.message) + '</div>';
+      }
+    }
+
+    if (filterEl) filterEl.addEventListener('change', fetchAndRenderAudit);
+    if (refreshBtn) refreshBtn.addEventListener('click', fetchAndRenderAudit);
+    await fetchAndRenderAudit();
+  }
+
+  function openLiveStreamModal() {
+    modalLabel.textContent = 'Real-Time Edge Click Stream';
+    modalSlug.textContent = 'Server-Sent Events (SSE)';
+    modalSlug.hidden = false;
+    modalDialog.classList.add('wide');
+
+    modalBody.innerHTML =
+      '<div class="tool-card">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px;">' +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+            '<label for="liveStreamSlugFilter" class="sr-only">Filter stream by slug</label>' +
+            '<input type="text" id="liveStreamSlugFilter" class="input-field mono" placeholder="Optional slug filter (e.g. launch)" style="max-width:240px;">' +
+            '<button type="button" class="btn btn-secondary btn-sm" id="liveStreamReconnectBtn">Reconnect</button>' +
+          '</div>' +
+          '<span id="liveStreamStatusBadge" class="badge-pill" style="font-size:0.75rem;">Connecting...</span>' +
+        '</div>' +
+        '<div id="liveStreamFeed" style="max-height:380px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px;background:var(--surface-2);">' +
+          '<div style="text-align:center;color:var(--text-muted);font-size:0.85rem;">Waiting for click events...</div>' +
+        '</div>' +
+      '</div>';
+
+    openModalElement();
+
+    var slugFilterInput = document.getElementById('liveStreamSlugFilter');
+    var reconnectBtn = document.getElementById('liveStreamReconnectBtn');
+    var statusBadge = document.getElementById('liveStreamStatusBadge');
+    var feedEl = document.getElementById('liveStreamFeed');
+    var streamItems = [];
+
+    function renderStreamItems() {
+      if (!feedEl) return;
+      if (!streamItems.length) {
+        feedEl.innerHTML = '<div style="text-align:center;color:var(--text-muted);font-size:0.85rem;">No click events in window yet. Open a short link in another tab to watch live delivery.</div>';
+        return;
+      }
+      var html = '';
+      for (var i = 0; i < streamItems.length; i++) {
+        var c = streamItems[i];
+        html +=
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;background:var(--surface);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);font-size:0.8rem;">' +
+            '<div style="display:flex;align-items:center;gap:8px;min-width:0;">' +
+              '<span style="font-family:var(--font-mono);color:var(--accent);font-weight:600;">/' + escapeHtml(c.slug || '') + '</span>' +
+              '<span style="color:var(--text-muted);">' + escapeHtml((c.country || 'XX') + ' | ' + (c.device || 'desktop') + ' | ' + (c.referrer || 'Direct')) + '</span>' +
+            '</div>' +
+            '<span style="color:var(--text-muted);font-family:var(--font-mono);white-space:nowrap;">' + escapeHtml(fmtDate(c.timestamp)) + '</span>' +
+          '</div>';
+      }
+      feedEl.innerHTML = html;
+    }
+
+    function connectSse() {
+      if (activeEventSource) {
+        try { activeEventSource.close(); } catch (e) {}
+        activeEventSource = null;
+      }
+      var slugVal = slugFilterInput ? slugFilterInput.value.trim() : '';
+      var url = '/api/stream/live' + (slugVal ? '?slug=' + encodeURIComponent(slugVal) : '');
+      if (statusBadge) statusBadge.textContent = 'Connecting...';
+      try {
+        var es = new EventSource(url, { withCredentials: true });
+        activeEventSource = es;
+        es.addEventListener('open', function() {
+          if (statusBadge) statusBadge.textContent = 'Connected (SSE)';
+        });
+        es.addEventListener('snapshot', function(ev) {
+          if (statusBadge) statusBadge.textContent = 'Connected (SSE)';
+          try {
+            var data = JSON.parse(ev.data);
+            streamItems = (data.clicks || []).slice(0, 40);
+            renderStreamItems();
+          } catch (e) {}
+        });
+        es.addEventListener('click', function(ev) {
+          try {
+            var item = JSON.parse(ev.data);
+            streamItems.unshift(item);
+            if (streamItems.length > 40) streamItems.length = 40;
+            renderStreamItems();
+          } catch (e) {}
+        });
+        es.addEventListener('error', function() {
+          if (statusBadge) statusBadge.textContent = 'Paused (Click Reconnect)';
+          try { es.close(); } catch (e) {}
+        });
+      } catch (e) {
+        if (statusBadge) statusBadge.textContent = 'Stream Unavailable';
+      }
+    }
+
+    if (reconnectBtn) reconnectBtn.addEventListener('click', connectSse);
+    connectSse();
   }
 
   // ── Outgoing Webhooks Modal ──

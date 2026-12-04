@@ -254,7 +254,12 @@ export function getRequestOrigin(req: Request): string {
   return `${proto}://${host}`;
 }
 
-export function safeRedirect(targetUrl: string, status: 302 | 303, cacheControl?: string): Response {
+export function safeRedirect(
+  targetUrl: string,
+  status: 302 | 303,
+  cacheControl?: string,
+  extraHeaders?: Record<string, string>
+): Response {
   let parsed: URL;
   try {
     parsed = new URL(targetUrl);
@@ -271,6 +276,7 @@ export function safeRedirect(targetUrl: string, status: 302 | 303, cacheControl?
       "Cache-Control": cacheControl || "no-store",
       Vary: "User-Agent",
       "Referrer-Policy": "no-referrer-when-downgrade",
+      ...(extraHeaders || {}),
     },
   });
 }

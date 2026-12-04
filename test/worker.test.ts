@@ -3413,4 +3413,107 @@ describe("TinyLink Worker", () => {
     const iconMissingKv = await worker.fetch!(makeRequest("/icon.svg"), partialEnv, ctx);
     expect(iconMissingKv.status).toBe(200);
   });
+
+  it("supports v7.0 audit logs, batch updates, SSE click stream with Server-Timing, and WCAG a11y + valid JS", async () => {
+    const env = makeEnv();
+    const { ctx } = makeCtx();
+    const headers = {
+      Authorization: `Bearer ${env.ADMIN_TOKEN}`,
+      "Content-Type": "application/json",
+    };
+
+    // 1. Create two links -> should record audit events
+    const res1 = await worker.fetch!(
+      makeRequest("/api/shorten", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ url: "https://example.com/v7-one", custom: "v7-one", tags: ["alpha"] }),
+      }),
+      env,
+      ctx
+    );
+    expect(res1.status).toBe(200);
+
+    const res2 = await worker.fetch!(
+      makeRequest("/api/shorten", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ url: "https://example.com/v7-two", custom: "v7-two", tags: ["beta"] }),
+      }),
+      env,
+      ctx
+    );
+    expect(res2.status).toBe(200);
+
+    // 2. Batch update workspace + tags
+    const batchRes = await worker.fetch!(
+      makeRequest("/api/links/batch-update", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          slugs: ["v7-one", "v7-two"],
+          workspace: "Growth",
+          addTags: ["q4", "Alpha"],
+          removeTags: ["beta"],
+        }),
+      }),
+      env,
+      ctx
+    );
+    expect(batchRes.status).toBe(200);
+    const batchData = (await batchRes.json()) as { ok: boolean; count: number; updated: any[] };
+    expect(batchData.ok).toBe(true);
+    expect(batchData.count).toBe(2);
+    expect(batchData.updated[0].workspace).toBe("Growth");
+    expect(batchData.updated[0].tags).toContain("q4");
+    expect(batchData.updated[1].tags).not.toContain("beta");
+
+    // Batch limit guard (>50 slugs)
+    const tooMany = Array.from({ length: 51 }, (_, i) => `slug-${i}`);
+    const capRes = await worker.fetch!(
+      makeRequest("/api/links/batch-update", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ slugs: tooMany, workspace: "X" }),
+      }),
+      env,
+      ctx
+    );
+    expect(capRes.status).toBe(400);
+
+    // 3. Audit trail records link.create and link.batch_update
+    const auditRes = await worker.fetch!(makeRequest("/api/audit?limit=10", { headers }), env, ctx);
+    expect(auditRes.status).toBe(200);
+    const auditData = (await auditRes.json()) as { ok: boolean; logs: any[] };
+    expect(auditData.ok).toBe(true);
+    expect(auditData.logs.some((l) => l.action === "link.batch_update" && l.actor === "admin")).toBe(true);
+    expect(auditData.logs.some((l) => l.action === "link.create" && l.target === "v7-one")).toBe(true);
+
+    // 4. Redirect emits Server-Timing header & logs click, SSE /api/stream/live streams snapshot
+    const redirRes = await worker.fetch!(makeRequest("/v7-one"), env, ctx);
+    expect(redirRes.status).toBe(302);
+    expect(redirRes.headers.get("Server-Timing")).toMatch(/^kv;dur=\d+/);
+
+    const sseRes = await worker.fetch!(makeRequest("/api/stream/live?once=1&slug=v7-one", { headers }), env, ctx);
+    expect(sseRes.status).toBe(200);
+    expect(sseRes.headers.get("Content-Type")).toContain("text/event-stream");
+    const sseBody = await sseRes.text();
+    expect(sseBody).toContain("event: snapshot");
+    expect(sseBody).toContain('"clicks"');
+
+    // 5. Accessibility & zero-syntax-error JS check
+    const dashHtml = await (await worker.fetch!(makeRequest("/"), env, ctx)).text();
+    expect(dashHtml).toContain('<meta name="description"');
+    expect(dashHtml).toContain('<h2 class="vault-title" id="vaultHeading">');
+    expect(dashHtml).toContain('id="maxClicksCustom" class="adv-input mono" aria-label="Custom click count"');
+    expect(dashHtml).toContain('id="expiredUrlInput" class="adv-input" aria-label="Expired redirect URL"');
+    expect(dashHtml).toContain('id="importFileInput" accept=".json,application/json" aria-label="Import JSON backup file"');
+    expect(dashHtml).toContain('id="auditLogBtn"');
+    expect(dashHtml).toContain('id="liveStreamBtn"');
+    expect(dashHtml).toContain('id="bulkWorkspaceBtn"');
+    expect(dashHtml).toContain('id="bulkTagBtn"');
+
+    const appJs = await (await worker.fetch!(makeRequest("/assets/app.js"), env, ctx)).text();
+    expect(() => new Function(appJs)).not.toThrow();
+  });
 });

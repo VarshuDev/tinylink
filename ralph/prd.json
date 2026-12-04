@@ -1,94 +1,103 @@
 {
   "project": "TinyLink",
   "branchName": "main",
-  "description": "TinyLink v6.0 & Ecosystem: Operational Hardening, D1 Telemetry, DNS Verification, Workspaces & Real Metadata, Modularization, and Request Bin Companion",
+  "description": "TinyLink v7.0 & RequestBin Pro: Audit Logs, Batch Operations, Live SSE & Server-Timing, WCAG A11y Audit, RequestBin HMAC Verifier & Custom Mocks",
   "userStories": [
     {
-      "id": "OPS-001",
-      "title": "Operational Hardening, Sentinel Cron, CI Bundle Check & Smoke Tests",
-      "description": "As an operator, I want the Sentinel cron trigger active in wrangler.toml, CI verifying the Pages build bundle, and an executable live smoke test script.",
+      "id": "US-019",
+      "title": "Edge Audit Trail (audit_logs D1 + KV + /api/audit)",
+      "description": "As an administrator, I want every link, API key, and custom domain mutation logged with actor, action, target, and timestamp so I can audit changes across workspaces.",
       "acceptanceCriteria": [
-        "wrangler.toml includes [triggers] crons = ['*/30 * * * *'] for automated Sentinel scans",
-        ".github/workflows/ci.yml includes npm run build:pages verification",
-        "scripts/smoke-test.mjs verifies /api/health, /api/docs, /assets/app.js, /robots.txt, and /.well-known/security.txt cleanly",
-        "Typecheck and tests pass"
+        "schema.sql defines audit_logs table and idx_audit_ts index",
+        "AuditLogEntry interface defined in src/types.ts",
+        "recordAuditEvent dual-writes to D1 and audit:recent KV ring buffer across link/key/domain mutations",
+        "GET /api/audit returns recent audit entries filterable by action and actor",
+        "Console provides Audit Log modal (#auditLogBtn)",
+        "Typecheck passes",
+        "Tests pass",
+        "Verify in browser using chrome-devtools skill"
       ],
       "priority": 1,
       "passes": true,
-      "notes": "Completed: Added [triggers] crons = ['*/30 * * * *'] to wrangler.toml and wrangler.example.toml, updated .github/workflows/ci.yml with npm run build:pages check, and added scripts/smoke-test.mjs with npm run smoke."
+      "notes": ""
     },
     {
-      "id": "US-015",
-      "title": "Cloudflare D1 Telemetry Engine & Dual-Write Persistence",
-      "description": "As a developer, I want click events, conversion goals, and Sentinel health scans stored in Cloudflare D1 SQLite when DB is bound, with automatic fallback to KV.",
+      "id": "US-020",
+      "title": "Batch Link Operations API (POST /api/links/batch-update) & UI",
+      "description": "As an operations manager, I want to move selected links to a workspace or bulk-assign tags in one request.",
       "acceptanceCriteria": [
-        "schema.sql defines click_events, goal_conversions, and sentinel_logs tables with indexes",
-        "Env interface supports optional DB?: D1Database binding with graceful KV fallback",
-        "Click stream, conversion goals, and Sentinel scans dual-write to D1 when DB is bound",
-        "GET /api/telemetry/d1 endpoint returns aggregated SQL telemetry when DB is available",
-        "Typecheck passes and unit tests verify D1 read/write and KV fallback"
+        "POST /api/links/batch-update supports slugs, workspace, addTags, and removeTags (up to 50 slugs)",
+        "Requires write:links scope or admin auth and emits an audit log entry",
+        "Bulk selection bar includes Move Workspace and Add Tag controls",
+        "Typecheck passes",
+        "Tests pass",
+        "Verify in browser using chrome-devtools skill"
       ],
       "priority": 2,
       "passes": true,
-      "notes": "Completed: Provisioned Cloudflare D1 database tinylink_telemetry, created schema.sql, bound DB in wrangler.toml, implemented dual-write in recordClickStream, handleTrackGoal, and runSentinelScan with graceful KV fallback and GET /api/telemetry/d1."
+      "notes": ""
     },
     {
-      "id": "US-016",
-      "title": "Real-Time DNS-over-HTTPS Verification for Custom Domains",
-      "description": "As an agency owner, I want one-click DNS verification using Cloudflare DoH to inspect live CNAME/A resolution for my custom domains.",
+      "id": "US-021",
+      "title": "Real-Time SSE Click Stream & Server-Timing Telemetry",
+      "description": "As a developer, I want an SSE stream endpoint and Server-Timing headers on edge redirects to monitor latency and live traffic.",
       "acceptanceCriteria": [
-        "CustomDomainRecord supports dnsVerified, dnsRecordType, dnsTarget, and lastCheckedAt fields",
-        "POST /api/domains/:domain/verify resolves live DNS records via DoH and updates verification status",
-        "Custom Domains modal displays DNS verification badge, target hint, and Verify DNS action button",
-        "Typecheck and tests pass"
+        "GET /api/stream/live serves text/event-stream with initial click stream frame and optional slug filter",
+        "Redirect responses include Server-Timing kv;dur=... header",
+        "Console includes Live Feed modal (#liveStreamBtn)",
+        "Typecheck passes",
+        "Tests pass",
+        "Verify in browser using chrome-devtools skill"
       ],
       "priority": 3,
       "passes": true,
-      "notes": "Completed: Added dnsVerified, dnsRecordType, dnsTarget, and lastCheckedAt to CustomDomainRecord, built POST /api/domains/:domain/verify via Cloudflare DNS-over-HTTPS, and added Verify DNS button & status badges in Custom Domains modal."
+      "notes": ""
     },
     {
-      "id": "US-017",
-      "title": "Workspaces/Folders, Real HTML OG Extractor & Hardened Threat Shield",
-      "description": "As a creator, I want to organize links into workspaces, extract live OpenGraph metadata from target HTML with SSRF protection, and block IDN/homograph phishing URLs.",
+      "id": "US-022",
+      "title": "WCAG Accessibility Audit & Remediation (Chrome DevTools MCP)",
+      "description": "As a keyboard and screen-reader user, I want zero orphaned form inputs, complete ARIA labels, and >= 44px touch targets.",
       "acceptanceCriteria": [
-        "URLData, URLListEntry, URLMetadata, and shortener APIs support workspace organization and GET /api/list?workspace= filtering",
-        "POST /api/ai/metadata fetches real HTML meta/og tags safely (with timeout and SSRF guard) and falls back cleanly",
-        "Threat Shield detects punycode xn-- homographs, IP-literal phishing URLs, and deceptive brand impersonation",
-        "Console UI provides Workspace input in Shorten Studio and Workspace filter bar",
-        "Typecheck and tests pass"
+        "Audit live TinyLink and RequestBin UIs via Chrome DevTools MCP a11y-debugging snippets and Lighthouse",
+        "Fix all orphaned form controls, missing ARIA labels, and contrast/heading gaps in src/frontend.ts, src/pages.ts, and webhook-tester/src/ui.ts",
+        "Post-remediation Lighthouse accessibility score >= 95",
+        "Typecheck passes",
+        "Tests pass"
       ],
       "priority": 4,
       "passes": true,
-      "notes": "Completed: Added workspace field across URL schemas, metadata, list filtering (?workspace=), GET /api/workspaces, Shorten Studio & Inspector UI, enhanced Threat Shield with disposable TLD & raw IP credential checks, and upgraded handleAiMetadata with Twitter meta fallback & HTML entity unescaping."
+      "notes": ""
     },
     {
-      "id": "US-018",
-      "title": "Modular Core Refactoring (Security & Edge Utilities)",
-      "description": "As a maintainer, I want security primitives and pure helper utilities cleanly extracted from src/index.ts into dedicated typed modules without breaking any API or test contract.",
+      "id": "US-023",
+      "title": "RequestBin Pro: Custom Mock Responses, HMAC Verifier & Export",
+      "description": "As a developer, I want to configure custom mock responses per bin, verify HMAC-SHA256 webhook signatures, and export captured payloads.",
       "acceptanceCriteria": [
-        "src/security.ts encapsulates CSP headers, CORS, CSRF, URL/SSRF validators, Threat Shield, PBKDF2/HMAC crypto, and session helpers",
-        "src/utils.ts encapsulates device/bot/geo/referrer parsing, deep link detection, AI suggestions, CSV formatting, and QR generation",
-        "src/index.ts cleanly imports and re-exports required modules while staying functionally identical",
-        "Typecheck, build:pages, and all unit tests pass"
+        "bins table and handlers support response_status, response_body, response_content_type via PUT /api/bins/:slug",
+        "POST /api/bins/:slug/verify-signature validates X-TinyLink-Signature and X-Hub-Signature-256 against captured body",
+        "GET /api/bins/:slug/export downloads JSON or NDJSON",
+        "Dashboard UI includes Mock Response editor, HMAC signature verifier, and Export button with zero orphaned inputs",
+        "Typecheck passes",
+        "Tests pass",
+        "Verify in browser using chrome-devtools skill"
       ],
       "priority": 5,
       "passes": true,
-      "notes": "Completed: Extracted src/security.ts and src/utils.ts cleanly, shrinking src/index.ts from 6,146 to 4,307 lines while preserving all exports, CSP headers, and passing 36/36 tests and Pages build."
+      "notes": ""
     },
     {
-      "id": "REQBIN-001",
-      "title": "Companion Project: Webhook Tester / Request Bin on Workers + D1",
-      "description": "As a developer, I want a self-hosted Webhook Tester / Request Bin built on Cloudflare Workers and D1 so I can capture, inspect, copy as cURL, and replay TinyLink and third-party webhooks.",
+      "id": "US-024",
+      "title": "Deployments, Post-Deploy Browser Verification, Release Deck & Summary",
+      "description": "As a stakeholder, I want live D1 migrations, production deploys, Chrome DevTools visual/a11y verification, clean commits, and an interactive executive summary.",
       "acceptanceCriteria": [
-        "webhook-tester/ project created with schema.sql (bins & requests), wrangler.toml, TypeScript config, and Vitest suite",
-        "Supports POST/GET/DELETE /api/bins, catch-all /bin/:slug/* capture for all HTTP methods, and status code override",
-        "Supports GET /api/bins/:slug/requests, GET /api/bins/:slug/requests/:id, and SSRF-safe POST /api/bins/:slug/replay",
-        "Dark-mode CSP-compliant dashboard UI supports creating bins, inspecting headers/JSON, Copy as cURL, and 1-click Replay",
-        "Typecheck and all unit tests pass"
+        "Migrate local and remote D1 databases cleanly and deploy TinyLink Worker, TinyLink Pages, and Webhook Tester Worker",
+        "Capture live screenshots and Lighthouse checks with Chrome DevTools MCP",
+        "Create interactive HTML release presentation (slides + design-system) and inline Generative UI widget",
+        "Commit cleanly and verify git status"
       ],
       "priority": 6,
       "passes": true,
-      "notes": "Completed: Created webhook-tester/ standalone Cloudflare Worker + D1 SQLite (webhook_db) project with catch-all HTTP capture, secret auth, filtering, 100-request pruning, SSRF-protected replay, Copy as cURL UI, and passing Vitest + TypeScript checks."
+      "notes": ""
     }
   ]
 }

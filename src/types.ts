@@ -475,3 +475,12 @@ export interface CustomDomainRecord {
   updatedAt: string;
 }
 
+export interface AuditLogEntry {
+  id: string;
+  actor: string;
+  action: string;
+  target: string;
+  details?: string | null;
+  ts: string;
+}
+
