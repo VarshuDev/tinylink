@@ -150,6 +150,7 @@ import type {
   URLListEntry,
   URLMetadata,
   WebhookConfig,
+  WebhookDeliveryRecord,
   WebhookDispatchPayload,
 } from "./types";
 
@@ -618,7 +619,14 @@ async function sendWebhookPost(
   url: string,
   secret: string | null | undefined,
   payload: WebhookDispatchPayload
-): Promise<{ ok: boolean; status: number; statusText: string; error?: string }> {
+): Promise<{
+  ok: boolean;
+  status: number;
+  statusText: string;
+  error?: string;
+  deliveryId?: string;
+  latencyMs?: number;
+}> {
   let parsedWebhookUrl: URL;
   try {
     parsedWebhookUrl = new URL(url);
@@ -635,6 +643,8 @@ async function sendWebhookPost(
     parsedWebhookUrl.pathname.startsWith("/services/");
 
   let bodyString: string;
+  const deliveryId = crypto.randomUUID();
+  const timestampSec = Math.floor(Date.now() / 1000).toString();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "User-Agent": "TinyLink-Webhooks/1.0",
@@ -756,12 +766,15 @@ async function sendWebhookPost(
   } else {
     bodyString = JSON.stringify(payload);
     headers["X-TinyLink-Event"] = payload.event;
+    headers["X-TinyLink-Delivery"] = deliveryId;
+    headers["X-TinyLink-Timestamp"] = timestampSec;
     if (secret && secret.trim()) {
       const sig = await computeHmacSha256(secret.trim(), bodyString);
       headers["X-TinyLink-Signature"] = `sha256=${sig}`;
     }
   }
 
+  const startedAt = Date.now();
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 6000);
@@ -773,19 +786,84 @@ async function sendWebhookPost(
       signal: controller.signal,
     });
     clearTimeout(timeoutId);
+    const latencyMs = Math.max(0, Date.now() - startedAt);
     if (res.status >= 300 && res.status < 400) {
       return {
         ok: false,
         status: res.status,
         statusText: "Redirect Blocked",
         error: "Webhook endpoint attempted an HTTP redirect, which is blocked for security.",
+        deliveryId,
+        latencyMs,
       };
     }
-    return { ok: res.ok, status: res.status, statusText: res.statusText };
+    return { ok: res.ok, status: res.status, statusText: res.statusText, deliveryId, latencyMs };
   } catch (err: unknown) {
+    const latencyMs = Math.max(0, Date.now() - startedAt);
     const errMsg = err instanceof Error ? err.message : String(err);
-    return { ok: false, status: 500, statusText: "Fetch Error", error: errMsg };
+    return { ok: false, status: 500, statusText: "Fetch Error", error: errMsg, deliveryId, latencyMs };
   }
+}
+
+const WEBHOOK_DELIVERIES_KV_KEY = "webhook:deliveries:recent";
+
+async function recordWebhookDelivery(
+  env: Env,
+  entry: WebhookDeliveryRecord
+): Promise<void> {
+  if (env.DB) {
+    try {
+      await env.DB.prepare(
+        "INSERT INTO webhook_deliveries (id, event, slug, ok, status, latency_ms, error, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+      )
+        .bind(
+          entry.id,
+          entry.event,
+          entry.slug,
+          entry.ok ? 1 : 0,
+          entry.status,
+          entry.latencyMs,
+          entry.error ?? null,
+          entry.ts
+        )
+        .run();
+    } catch {}
+  }
+
+  try {
+    const raw = await env.URL_KV.get(WEBHOOK_DELIVERIES_KV_KEY);
+    const list: WebhookDeliveryRecord[] = raw ? JSON.parse(raw) : [];
+    list.unshift(entry);
+    if (list.length > 50) list.length = 50;
+    await env.URL_KV.put(WEBHOOK_DELIVERIES_KV_KEY, JSON.stringify(list));
+  } catch {}
+}
+
+async function handleGetWebhookDeliveries(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const auth = await authenticateApiRequest(req, env, ctx, "read:analytics");
+  if (!auth.ok) return auth.response!;
+
+  const url = new URL(req.url);
+  const limitRaw = Number(url.searchParams.get("limit") || "25");
+  const limit = Number.isFinite(limitRaw) ? Math.min(100, Math.max(1, Math.floor(limitRaw))) : 25;
+
+  if (env.DB) {
+    try {
+      const res = await env.DB.prepare(
+        "SELECT id, event, slug, ok, status, latency_ms as latencyMs, error, ts FROM webhook_deliveries ORDER BY ts DESC LIMIT ?"
+      )
+        .bind(limit)
+        .all<WebhookDeliveryRecord & { ok: number | boolean }>();
+      if (res && Array.isArray(res.results)) {
+        const deliveries = res.results.map((r) => ({ ...r, ok: Boolean(r.ok) }));
+        return json({ ok: true, backend: "d1", deliveries });
+      }
+    } catch {}
+  }
+
+  const raw = await env.URL_KV.get(WEBHOOK_DELIVERIES_KV_KEY);
+  const deliveries: WebhookDeliveryRecord[] = raw ? JSON.parse(raw) : [];
+  return json({ ok: true, backend: "kv", deliveries: deliveries.slice(0, limit) });
 }
 
 function dispatchWebhookEvent(
@@ -843,7 +921,17 @@ function dispatchWebhookEvent(
           },
         };
 
-        await sendWebhookPost(checkedUrl.url, config.secret, payload);
+        const deliveryRes = await sendWebhookPost(checkedUrl.url, config.secret, payload);
+        await recordWebhookDelivery(env, {
+          id: deliveryRes.deliveryId || crypto.randomUUID(),
+          event: payload.event,
+          slug,
+          ok: deliveryRes.ok,
+          status: deliveryRes.status,
+          latencyMs: deliveryRes.latencyMs || 0,
+          error: deliveryRes.error ?? null,
+          ts: new Date().toISOString(),
+        });
       } catch {}
     })()
   );
@@ -2041,45 +2129,62 @@ async function handleTrackGoal(req: Request, env: Env, ctx: ExecutionContext): P
   });
 }
 
+function resolveTelemetrySinceIso(rangeParam: string | null): { range: "24h" | "7d" | "30d" | "all"; sinceIso: string | null } {
+  const norm = (rangeParam || "").trim().toLowerCase();
+  const hours = norm === "24h" ? 24 : norm === "7d" ? 24 * 7 : norm === "30d" ? 24 * 30 : 0;
+  if (!hours) return { range: "all", sinceIso: null };
+  return {
+    range: norm as "24h" | "7d" | "30d",
+    sinceIso: new Date(Date.now() - hours * 3600 * 1000).toISOString(),
+  };
+}
+
 async function handleTelemetryD1(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const auth = await authenticateApiRequest(req, env, ctx, "read:analytics");
   if (!auth.ok) return auth.response!;
 
+  const url = new URL(req.url);
+  const filterSlug = url.searchParams.get("slug")?.trim().toLowerCase() || null;
+  const { range, sinceIso } = resolveTelemetrySinceIso(url.searchParams.get("range"));
+
   if (!env.DB) {
     const raw = await env.URL_KV.get(RECENT_CLICKS_KEY);
-    const list: ClickStreamEntry[] = raw ? JSON.parse(raw) : [];
+    let list: ClickStreamEntry[] = raw ? JSON.parse(raw) : [];
+    if (filterSlug) list = list.filter((c) => c.slug.toLowerCase() === filterSlug);
+    if (sinceIso) list = list.filter((c) => c.timestamp >= sinceIso);
     return json({
       ok: true,
       backend: "kv",
+      range,
       recentClicks: list,
       goalTotals: [],
       sentinelLogs: [],
     });
   }
 
-  const url = new URL(req.url);
-  const filterSlug = url.searchParams.get("slug")?.trim().toLowerCase() || null;
-
   try {
-    const clicksRes = filterSlug
-      ? await env.DB.prepare(
-          "SELECT slug, ts as timestamp, country, device, referrer, destination, split_label FROM click_events WHERE LOWER(slug) = ? ORDER BY ts DESC LIMIT 50"
-        )
-          .bind(filterSlug)
-          .all()
-      : await env.DB.prepare(
-          "SELECT slug, ts as timestamp, country, device, referrer, destination, split_label FROM click_events ORDER BY ts DESC LIMIT 50"
-        ).all();
+    const clickWhere: string[] = [];
+    const clickParams: unknown[] = [];
+    if (filterSlug) {
+      clickWhere.push("LOWER(slug) = ?");
+      clickParams.push(filterSlug);
+    }
+    if (sinceIso) {
+      clickWhere.push("ts >= ?");
+      clickParams.push(sinceIso);
+    }
+    const clickWhereSql = clickWhere.length ? `WHERE ${clickWhere.join(" AND ")}` : "";
+    const clicksRes = await env.DB.prepare(
+      `SELECT slug, ts as timestamp, country, device, referrer, destination, split_label FROM click_events ${clickWhereSql} ORDER BY ts DESC LIMIT 50`
+    )
+      .bind(...clickParams)
+      .all();
 
-    const goalsRes = filterSlug
-      ? await env.DB.prepare(
-          "SELECT goal, COUNT(*) as count FROM goal_conversions WHERE LOWER(slug) = ? GROUP BY goal ORDER BY count DESC"
-        )
-          .bind(filterSlug)
-          .all()
-      : await env.DB.prepare(
-          "SELECT goal, COUNT(*) as count FROM goal_conversions GROUP BY goal ORDER BY count DESC"
-        ).all();
+    const goalsRes = await env.DB.prepare(
+      `SELECT goal, COUNT(*) as count FROM goal_conversions ${clickWhereSql} GROUP BY goal ORDER BY count DESC`
+    )
+      .bind(...clickParams)
+      .all();
 
     const sentinelRes = filterSlug
       ? await env.DB.prepare(
@@ -2094,6 +2199,7 @@ async function handleTelemetryD1(req: Request, env: Env, ctx: ExecutionContext):
     return json({
       ok: true,
       backend: "d1",
+      range,
       recentClicks: clicksRes.results || [],
       goalTotals: goalsRes.results || [],
       sentinelLogs: sentinelRes.results || [],
@@ -2141,6 +2247,12 @@ async function recordAuditEvent(
   } catch {}
 }
 
+function safeCsvCell(value: unknown): string {
+  const raw = value === null || value === undefined ? "" : String(value);
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 async function handleGetAudit(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const auth = await authenticateApiRequest(req, env, ctx, "read:analytics");
   if (!auth.ok) return auth.response!;
@@ -2149,30 +2261,65 @@ async function handleGetAudit(req: Request, env: Env, ctx: ExecutionContext): Pr
   const limitRaw = Number(url.searchParams.get("limit") || "50");
   const limit = Number.isFinite(limitRaw) ? Math.min(200, Math.max(1, Math.floor(limitRaw))) : 50;
   const actionFilter = url.searchParams.get("action")?.trim() || null;
+  const searchQ = url.searchParams.get("q")?.trim().toLowerCase() || "";
+  const format = url.searchParams.get("format")?.trim().toLowerCase() === "csv" ? "csv" : "json";
+
+  let backend = "kv";
+  let logs: AuditLogEntry[] = [];
 
   if (env.DB) {
     try {
+      const fetchCap = searchQ ? 200 : limit;
       const res = actionFilter
         ? await env.DB.prepare(
             "SELECT id, actor, action, target, details, ts FROM audit_logs WHERE action = ? ORDER BY ts DESC LIMIT ?"
           )
-            .bind(actionFilter, limit)
+            .bind(actionFilter, fetchCap)
             .all<AuditLogEntry>()
         : await env.DB.prepare(
             "SELECT id, actor, action, target, details, ts FROM audit_logs ORDER BY ts DESC LIMIT ?"
           )
-            .bind(limit)
+            .bind(fetchCap)
             .all<AuditLogEntry>();
       if (res && Array.isArray(res.results)) {
-        return json({ ok: true, backend: "d1", logs: res.results });
+        backend = "d1";
+        logs = res.results;
       }
     } catch {}
   }
 
-  const raw = await env.URL_KV.get(AUDIT_LOGS_KV_KEY);
-  let logs: AuditLogEntry[] = raw ? JSON.parse(raw) : [];
-  if (actionFilter) logs = logs.filter((l) => l.action === actionFilter);
-  return json({ ok: true, backend: "kv", logs: logs.slice(0, limit) });
+  if (backend !== "d1") {
+    const raw = await env.URL_KV.get(AUDIT_LOGS_KV_KEY);
+    logs = raw ? JSON.parse(raw) : [];
+    if (actionFilter) logs = logs.filter((l) => l.action === actionFilter);
+  }
+
+  if (searchQ) {
+    logs = logs.filter(
+      (l) =>
+        l.action.toLowerCase().includes(searchQ) ||
+        l.target.toLowerCase().includes(searchQ) ||
+        l.actor.toLowerCase().includes(searchQ) ||
+        (l.details || "").toLowerCase().includes(searchQ)
+    );
+  }
+  logs = logs.slice(0, limit);
+
+  if (format === "csv") {
+    const header = "id,ts,actor,action,target,details";
+    const lines = logs.map((l) =>
+      [l.id, l.ts, l.actor, l.action, l.target, l.details || ""].map(safeCsvCell).join(",")
+    );
+    return new Response([header, ...lines].join("\r\n"), {
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="tinylink-audit.csv"',
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
+  return json({ ok: true, backend, logs });
 }
 
 async function fetchRecentClicksForLive(env: Env, filterSlug: string | null): Promise<ClickStreamEntry[]> {
@@ -3287,6 +3434,16 @@ async function handleTestWebhook(req: Request, env: Env, ctx: ExecutionContext) 
   };
 
   const res = await sendWebhookPost(checked.url, targetSecret, testPayload);
+  await recordWebhookDelivery(env, {
+    id: res.deliveryId || crypto.randomUUID(),
+    event: testPayload.event,
+    slug: testPayload.link.slug,
+    ok: res.ok,
+    status: res.status,
+    latencyMs: res.latencyMs || 0,
+    error: res.error ?? null,
+    ts: new Date().toISOString(),
+  });
   return json(res);
 }
 
@@ -4508,6 +4665,7 @@ async function handleRoute(
   if (path === "/api/settings/webhooks" && req.method === "GET") return handleGetWebhookSettings(req, env, ctx);
   if (path === "/api/settings/webhooks" && req.method === "POST") return handleSaveWebhookSettings(req, env, ctx);
   if (path === "/api/settings/webhooks/test" && req.method === "POST") return handleTestWebhook(req, env, ctx);
+  if (path === "/api/webhooks/deliveries" && req.method === "GET") return handleGetWebhookDeliveries(req, env, ctx);
   if (path === "/api/list" && req.method === "GET") return handleList(env, req, ctx);
   if (path === "/api/workspaces" && req.method === "GET") return handleListWorkspaces(env, req, ctx);
   if (path === "/api/telemetry/d1" && req.method === "GET") return handleTelemetryD1(req, env, ctx);

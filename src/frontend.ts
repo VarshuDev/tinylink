@@ -5903,7 +5903,7 @@ export const DASHBOARD_APP_JS = `(function() {
     modalBody.innerHTML =
       '<div class="tool-card">' +
         '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px;">' +
-          '<div style="display:flex;align-items:center;gap:8px;">' +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
             '<label for="auditActionFilter" class="sr-only">Filter audit events by action</label>' +
             '<select id="auditActionFilter" class="sort-select">' +
               '<option value="">All Actions</option>' +
@@ -5918,7 +5918,10 @@ export const DASHBOARD_APP_JS = `(function() {
               '<option value="domain.verify">domain.verify</option>' +
               '<option value="domain.delete">domain.delete</option>' +
             '</select>' +
+            '<label for="auditSearchInput" class="sr-only">Search audit logs</label>' +
+            '<input type="search" id="auditSearchInput" class="input-field" placeholder="Search slug, actor, details..." style="width:200px;">' +
             '<button type="button" class="btn btn-secondary btn-sm" id="auditRefreshBtn">Refresh</button>' +
+            '<button type="button" class="btn btn-secondary btn-sm" id="auditExportCsvBtn">Export CSV</button>' +
           '</div>' +
           '<span id="auditBackendBadge" class="badge-pill" style="font-size:0.75rem;">Loading...</span>' +
         '</div>' +
@@ -5930,14 +5933,24 @@ export const DASHBOARD_APP_JS = `(function() {
     openModalElement();
 
     var filterEl = document.getElementById('auditActionFilter');
+    var searchEl = document.getElementById('auditSearchInput');
     var refreshBtn = document.getElementById('auditRefreshBtn');
+    var exportCsvBtn = document.getElementById('auditExportCsvBtn');
     var badgeEl = document.getElementById('auditBackendBadge');
     var wrapEl = document.getElementById('auditTableWrap');
 
+    function buildAuditQs(extra) {
+      var actionVal = filterEl ? filterEl.value : '';
+      var qVal = searchEl ? searchEl.value.trim() : '';
+      var qs = '/api/audit?limit=100' +
+        (actionVal ? '&action=' + encodeURIComponent(actionVal) : '') +
+        (qVal ? '&q=' + encodeURIComponent(qVal) : '');
+      return extra ? qs + extra : qs;
+    }
+
     async function fetchAndRenderAudit() {
       if (!wrapEl) return;
-      var actionVal = filterEl ? filterEl.value : '';
-      var qs = '/api/audit?limit=100' + (actionVal ? '&action=' + encodeURIComponent(actionVal) : '');
+      var qs = buildAuditQs('');
       try {
         var res = await api(qs);
         if (badgeEl) badgeEl.textContent = 'Backend: ' + String(res.backend || 'kv').toUpperCase();
@@ -5977,7 +5990,28 @@ export const DASHBOARD_APP_JS = `(function() {
     }
 
     if (filterEl) filterEl.addEventListener('change', fetchAndRenderAudit);
+    if (searchEl) searchEl.addEventListener('input', fetchAndRenderAudit);
     if (refreshBtn) refreshBtn.addEventListener('click', fetchAndRenderAudit);
+    if (exportCsvBtn) {
+      exportCsvBtn.addEventListener('click', async function() {
+        try {
+          var res = await fetch(buildAuditQs('&format=csv'), { credentials: 'same-origin' });
+          if (!res.ok) throw new Error('Export failed (' + res.status + ')');
+          var csvBlob = await res.blob();
+          var blobUrl = URL.createObjectURL(csvBlob);
+          var dl = document.createElement('a');
+          dl.href = blobUrl;
+          dl.download = 'tinylink-audit.csv';
+          document.body.appendChild(dl);
+          dl.click();
+          dl.remove();
+          URL.revokeObjectURL(blobUrl);
+          showToast('Exported audit log CSV', 'success');
+        } catch (err) {
+          showToast('Audit export failed: ' + err.message, 'error');
+        }
+      });
+    }
     await fetchAndRenderAudit();
   }
 
@@ -6130,6 +6164,15 @@ export const DASHBOARD_APP_JS = `(function() {
             '</div>' +
           '</div>' +
         '</form>' +
+        '<div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">' +
+            '<span class="adv-label" style="margin:0;">Recent Webhook Deliveries</span>' +
+            '<button type="button" class="btn btn-secondary btn-sm" id="refreshWebhookDeliveriesBtn">Refresh Log</button>' +
+          '</div>' +
+          '<div id="webhookDeliveriesWrap" style="max-height:190px;overflow-y:auto;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:0.78rem;">' +
+            '<div style="padding:12px;text-align:center;color:var(--text-muted);">Loading deliveries...</div>' +
+          '</div>' +
+        '</div>' +
       '</div>';
 
     openModalElement();
@@ -6151,6 +6194,41 @@ export const DASHBOARD_APP_JS = `(function() {
 
     var webhookClearSecretWrap = document.getElementById('webhookClearSecretWrap');
     var webhookClearSecretCheck = document.getElementById('webhookClearSecretCheck');
+    var webhookDeliveriesWrap = document.getElementById('webhookDeliveriesWrap');
+    var refreshWebhookDeliveriesBtn = document.getElementById('refreshWebhookDeliveriesBtn');
+
+    async function loadWebhookDeliveries() {
+      if (!webhookDeliveriesWrap) return;
+      try {
+        var dRes = await api('/api/webhooks/deliveries?limit=20');
+        var list = dRes.deliveries || [];
+        if (!list.length) {
+          webhookDeliveriesWrap.innerHTML = '<div style="padding:14px;text-align:center;color:var(--text-muted);">No webhook deliveries recorded yet.</div>';
+          return;
+        }
+        var dHtml = '';
+        for (var i = 0; i < list.length; i++) {
+          var item = list[i];
+          dHtml +=
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-bottom:1px solid var(--border-subtle);">' +
+              '<div>' +
+                '<strong style="color:' + (item.ok ? 'var(--accent)' : 'var(--danger)') + ';">HTTP ' + escapeHtml(String(item.status)) + '</strong> ' +
+                '<span style="font-family:var(--font-mono);color:var(--text);">' + escapeHtml(item.event || '') + '</span> ' +
+                '<span style="color:var(--text-muted);">/' + escapeHtml(item.slug || '') + '</span>' +
+              '</div>' +
+              '<span style="font-family:var(--font-mono);color:var(--text-muted);white-space:nowrap;">' + escapeHtml(String(item.latencyMs || 0)) + 'ms</span>' +
+            '</div>';
+        }
+        webhookDeliveriesWrap.innerHTML = dHtml;
+      } catch (e) {
+        webhookDeliveriesWrap.innerHTML = '<div style="padding:12px;text-align:center;color:var(--text-muted);">Could not load delivery log.</div>';
+      }
+    }
+
+    if (refreshWebhookDeliveriesBtn) {
+      refreshWebhookDeliveriesBtn.addEventListener('click', loadWebhookDeliveries);
+    }
+    loadWebhookDeliveries();
 
     try {
       var res = await api('/api/settings/webhooks');
@@ -6195,6 +6273,7 @@ export const DASHBOARD_APP_JS = `(function() {
           webhookAlert.className = 'alert-box';
           webhookAlert.hidden = false;
         }
+        loadWebhookDeliveries();
       } catch (err) {
         webhookAlertText.textContent = 'Test error: ' + err.message;
         webhookAlert.className = 'alert-box';

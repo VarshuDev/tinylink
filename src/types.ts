@@ -484,3 +484,14 @@ export interface AuditLogEntry {
   ts: string;
 }
 
+export interface WebhookDeliveryRecord {
+  id: string;
+  event: string;
+  slug: string;
+  ok: boolean;
+  status: number;
+  latencyMs: number;
+  error?: string | null;
+  ts: string;
+}
+

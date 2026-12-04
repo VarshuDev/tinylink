@@ -1891,8 +1891,17 @@ export const DOCS_PAGE_JS = `(function() {
     'keys_delete': { method: 'DELETE', path: '/api/keys/:id', hasParam: true, paramPlaceholder: 'Key ID (e.g. key_123456)', defaultParam: 'key_id_here', hasBody: false },
     'domains_list': { method: 'GET', path: '/api/domains', hasParam: false, hasBody: false },
     'domains_create': { method: 'POST', path: '/api/domains', hasParam: false, hasBody: true, defaultBody: '{\\n  "domain": "tinylink.devs.li",\\n  "rootRedirect": "https://github.com/VarshuDev/tinylink"\\n}' },
-    'domains_delete': { method: 'DELETE', path: '/api/domains/:domain', hasParam: true, paramPlaceholder: 'Domain name (e.g. tinylink.devs.li)', defaultParam: 'tinylink.devs.li', hasBody: false }
+    'domains_delete': { method: 'DELETE', path: '/api/domains/:domain', hasParam: true, paramPlaceholder: 'Domain name (e.g. tinylink.devs.li)', defaultParam: 'tinylink.devs.li', hasBody: false },
+    'audit_list': { method: 'GET', path: '/api/audit?limit=50', hasParam: false, hasBody: false },
+    'batch_update': { method: 'POST', path: '/api/links/batch-update', hasParam: false, hasBody: true, defaultBody: '{\\n  "slugs": ["test-slug"],\\n  "workspace": "Growth",\\n  "addTags": ["q4"]\\n}' },
+    'webhook_deliveries': { method: 'GET', path: '/api/webhooks/deliveries?limit=25', hasParam: false, hasBody: false },
+    'telemetry_d1': { method: 'GET', path: '/api/telemetry/d1?range=24h', hasParam: false, hasBody: false }
   };
+
+  var pgForm = document.getElementById('docsPlaygroundForm');
+  if (pgForm) {
+    pgForm.addEventListener('submit', function(e) { e.preventDefault(); });
+  }
 
   function updateForm() {
     var key = endpointSelect.value;
@@ -2080,7 +2089,8 @@ export function renderDocsHtml(origin: string): string {
       letter-spacing: 0.05em;
     }
     .header h1 { font-size: 1.15rem; font-weight: 700; }
-    .header-links a { color: var(--link); text-decoration: none; font-size: 0.85rem; font-weight: 600; margin-left: 16px; }
+    .header-links { display: flex; align-items: center; gap: 12px; }
+    .header-links a { color: var(--link); text-decoration: none; font-size: 0.85rem; font-weight: 600; display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; }
     .header-links a:hover { text-decoration: underline; }
     .container { max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
     .hero-box {
@@ -2121,6 +2131,7 @@ export function renderDocsHtml(origin: string): string {
       padding: 9px 12px;
       border-radius: 6px;
       font-family: inherit;
+      min-height: 44px;
     }
     .textarea { font-family: var(--font-mono); resize: vertical; min-height: 90px; }
     .input:focus, .select:focus, .textarea:focus { outline: 2px solid var(--link); border-color: transparent; }
@@ -2137,7 +2148,11 @@ export function renderDocsHtml(origin: string): string {
     .http-delete { background: rgba(239, 68, 68, 0.18); color: var(--danger); }
     .btn-row { display: flex; align-items: center; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
     .btn {
-      padding: 9px 18px;
+      min-height: 44px;
+      padding: 0 18px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       font-size: 0.88rem;
       font-weight: 600;
       border-radius: 6px;
@@ -2223,10 +2238,11 @@ export function renderDocsHtml(origin: string): string {
 
     <section class="playground-card" aria-labelledby="playgroundTitle">
       <h3 id="playgroundTitle">Interactive API Playground</h3>
+      <form id="docsPlaygroundForm" novalidate>
       <div class="field-row">
         <div class="field">
           <label for="docsToken">API Key or Admin Token</label>
-          <input type="password" id="docsToken" class="input" placeholder="tl_live_... or master admin token">
+          <input type="password" id="docsToken" class="input" placeholder="tl_live_... or master admin token" autocomplete="off">
         </div>
         <div class="field">
           <label for="docsEndpoint">Select Target Endpoint</label>
@@ -2245,6 +2261,10 @@ export function renderDocsHtml(origin: string): string {
             <option value="domains_list">GET /api/domains - List Custom Domains</option>
             <option value="domains_create">POST /api/domains - Register Custom Domain</option>
             <option value="domains_delete">DELETE /api/domains/:domain - Delete Custom Domain</option>
+            <option value="audit_list">GET /api/audit - Edge Control Plane Audit Log</option>
+            <option value="batch_update">POST /api/links/batch-update - Batch Workspace &amp; Tag Edit</option>
+            <option value="webhook_deliveries">GET /api/webhooks/deliveries - Webhook Delivery Ledger</option>
+            <option value="telemetry_d1">GET /api/telemetry/d1 - D1 Click &amp; Goal Telemetry</option>
           </select>
         </div>
       </div>
@@ -2268,6 +2288,7 @@ export function renderDocsHtml(origin: string): string {
         <button type="button" class="btn btn-primary" id="docsSendBtn">Send Request</button>
         <button type="button" class="btn btn-ghost" id="docsResetBtn">Reset</button>
       </div>
+      </form>
 
       <div class="response-pane">
         <div class="response-header">
@@ -2276,7 +2297,7 @@ export function renderDocsHtml(origin: string): string {
             <span class="status-badge status-ok" id="docsStatusBadge" hidden>200 OK</span>
             <span style="font-size:0.75rem;color:var(--text-muted);" id="docsLatencyBadge" hidden>0ms</span>
           </div>
-          <button type="button" class="btn btn-ghost" id="docsCopyBtn" style="padding:4px 10px;font-size:0.75rem;">Copy Response</button>
+          <button type="button" class="btn btn-ghost" id="docsCopyBtn" style="font-size:0.78rem;">Copy Response</button>
         </div>
         <div class="code-box" style="border-bottom:1px solid var(--border);color:var(--text-muted);font-size:0.75rem;" id="docsHeaders"></div>
         <div class="code-box" id="docsResponse">// Click Send Request above to inspect live API output</div>

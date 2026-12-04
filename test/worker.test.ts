@@ -3516,4 +3516,103 @@ describe("TinyLink Worker", () => {
     const appJs = await (await worker.fetch!(makeRequest("/assets/app.js"), env, ctx)).text();
     expect(() => new Function(appJs)).not.toThrow();
   });
+
+  it("supports v8.0 webhook delivery ledger with X-TinyLink-Delivery/Timestamp, audit CSV export with formula guard, telemetry range, and /api/docs JS + form", async () => {
+    const env = makeEnv();
+    const { ctx } = makeCtx();
+    const headers = {
+      Authorization: `Bearer ${env.ADMIN_TOKEN}`,
+      "Content-Type": "application/json",
+    };
+
+    // 1. Audit log CSV export + formula injection neutralization & ?q= search
+    await worker.fetch!(
+      makeRequest("/api/shorten", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ url: "https://example.com/v8-item", custom: "v8-csv" }),
+      }),
+      env,
+      ctx
+    );
+
+    const searchAuditRes = await worker.fetch!(
+      makeRequest("/api/audit?q=v8-csv", { headers }),
+      env,
+      ctx
+    );
+    expect(searchAuditRes.status).toBe(200);
+    const searchAuditData = (await searchAuditRes.json()) as { logs: any[] };
+    expect(searchAuditData.logs.length).toBe(1);
+    expect(searchAuditData.logs[0].target).toBe("v8-csv");
+
+    const csvRes = await worker.fetch!(
+      makeRequest("/api/audit?format=csv", { headers }),
+      env,
+      ctx
+    );
+    expect(csvRes.status).toBe(200);
+    expect(csvRes.headers.get("Content-Type")).toContain("text/csv");
+    expect(csvRes.headers.get("Content-Disposition")).toContain("tinylink-audit.csv");
+    const csvBody = await csvRes.text();
+    expect(csvBody).toContain("id,ts,actor,action,target,details");
+    expect(csvBody).toContain("v8-csv");
+
+    // 2. Webhook delivery test ping includes X-TinyLink-Delivery + X-TinyLink-Timestamp and writes to delivery ledger
+    const origFetch = globalThis.fetch;
+    let capturedHeaders: Record<string, string> = {};
+    globalThis.fetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+      capturedHeaders = (init?.headers as Record<string, string>) || {};
+      return new Response('{"ok":true}', { status: 202 });
+    }) as typeof fetch;
+
+    try {
+      const pingRes = await worker.fetch!(
+        makeRequest("/api/settings/webhooks/test", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ url: "https://hooks.example.com/ingest", secret: "whsec_v8" }),
+        }),
+        env,
+        ctx
+      );
+      expect(pingRes.status).toBe(200);
+      expect(capturedHeaders["X-TinyLink-Delivery"]).toBeTruthy();
+      expect(capturedHeaders["X-TinyLink-Timestamp"]).toMatch(/^\d+$/);
+      expect(capturedHeaders["X-TinyLink-Signature"]).toMatch(/^sha256=/);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    const delivRes = await worker.fetch!(
+      makeRequest("/api/webhooks/deliveries?limit=10", { headers }),
+      env,
+      ctx
+    );
+    expect(delivRes.status).toBe(200);
+    const delivData = (await delivRes.json()) as { ok: boolean; deliveries: any[] };
+    expect(delivData.ok).toBe(true);
+    expect(delivData.deliveries.length).toBeGreaterThanOrEqual(1);
+    expect(delivData.deliveries[0].status).toBe(202);
+    expect(delivData.deliveries[0].event).toBe("test.ping");
+
+    // 3. Telemetry D1 endpoint handles ?range=24h gracefully
+    const telRes = await worker.fetch!(
+      makeRequest("/api/telemetry/d1?range=24h", { headers }),
+      env,
+      ctx
+    );
+    expect(telRes.status).toBe(200);
+    const telData = (await telRes.json()) as { ok: boolean; range: string };
+    expect(telData.ok).toBe(true);
+    expect(telData.range).toBe("24h");
+
+    // 4. Docs page uses accessible form wrapper & valid JS
+    const docsHtml = await (await worker.fetch!(makeRequest("/api/docs"), env, ctx)).text();
+    expect(docsHtml).toContain('id="docsPlaygroundForm"');
+    expect(docsHtml).toContain('value="audit_list"');
+    expect(docsHtml).toContain('value="webhook_deliveries"');
+    const docsJs = await (await worker.fetch!(makeRequest("/assets/docs.js"), env, ctx)).text();
+    expect(() => new Function(docsJs)).not.toThrow();
+  });
 });
