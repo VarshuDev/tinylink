@@ -20,42 +20,48 @@ export function renderDashboardHtml(authRequired: boolean): string {
 <style>
   :root,
   [data-theme="dark"] {
-    --bg: #090D16;
-    --surface: #111827;
-    --surface-2: #1E293B;
-    --surface-3: #273449;
-    --border: #2A364F;
-    --border-subtle: rgba(148, 163, 184, 0.14);
+    --bg: #070B14;
+    --bg-mesh: radial-gradient(1100px 620px at 12% -10%, rgba(56, 189, 248, 0.16), transparent 60%), radial-gradient(920px 540px at 90% -4%, rgba(34, 197, 94, 0.12), transparent 58%);
+    --surface: rgba(17, 24, 39, 0.68);
+    --surface-solid: #111827;
+    --surface-2: rgba(30, 41, 59, 0.56);
+    --surface-3: rgba(51, 65, 85, 0.62);
+    --border: rgba(255, 255, 255, 0.13);
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.14);
     --text: #F8FAFC;
-    --text-muted: #94A3B8;
-    --accent: #22C55E;
-    --accent-hover: #16A34A;
-    --accent-ink: #052E16;
-    --accent-soft: rgba(34, 197, 94, 0.14);
-    --accent-glow: rgba(34, 197, 94, 0.25);
-    --link: #38BDF8;
-    --link-soft: rgba(56, 189, 248, 0.14);
-    --danger: #EF4444;
-    --danger-hover: #DC2626;
-    --danger-soft: rgba(239, 68, 68, 0.14);
-    --warning: #F59E0B;
-    --warning-soft: rgba(245, 158, 11, 0.14);
-    --geo: #C084FC;
-    --geo-soft: rgba(168, 85, 247, 0.14);
+    --text-muted: #A3B3C6;
+    --accent: #30D158;
+    --accent-hover: #28BD4C;
+    --accent-ink: #04240E;
+    --accent-soft: rgba(48, 209, 88, 0.16);
+    --accent-glow: rgba(48, 209, 88, 0.28);
+    --link: #0A84FF;
+    --link-soft: rgba(10, 132, 255, 0.16);
+    --danger: #FF453A;
+    --danger-hover: #E0352B;
+    --danger-soft: rgba(255, 69, 58, 0.16);
+    --warning: #FF9F0A;
+    --warning-soft: rgba(255, 159, 10, 0.16);
+    --geo: #BF5AF2;
+    --geo-soft: rgba(191, 90, 242, 0.16);
     --ring: #38BDF8;
-    --scrim: rgba(2, 6, 23, 0.78);
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-    --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.55);
+    --scrim: rgba(2, 6, 23, 0.64);
+    --shadow-sm: 0 8px 24px rgba(0, 0, 0, 0.28), var(--glass-specular);
+    --shadow-lg: 0 28px 64px rgba(0, 0, 0, 0.56), var(--glass-specular);
     --color-scheme: dark;
   }
 
   [data-theme="light"] {
-    --bg: #F8FAFC;
-    --surface: #FFFFFF;
-    --surface-2: #F1F5F9;
-    --surface-3: #E2E8F0;
-    --border: #CBD5E1;
-    --border-subtle: rgba(15, 23, 42, 0.08);
+    --bg: #EEF2F7;
+    --bg-mesh: radial-gradient(1000px 580px at 14% -8%, rgba(10, 132, 255, 0.13), transparent 60%), radial-gradient(880px 500px at 88% 2%, rgba(48, 209, 88, 0.10), transparent 55%);
+    --surface: rgba(255, 255, 255, 0.72);
+    --surface-solid: #FFFFFF;
+    --surface-2: rgba(241, 245, 249, 0.72);
+    --surface-3: rgba(226, 232, 240, 0.82);
+    --border: rgba(15, 23, 42, 0.10);
+    --border-subtle: rgba(15, 23, 42, 0.06);
+    --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.92);
     --text: #0F172A;
     --text-muted: #475569;
     --accent: #16A34A;
@@ -63,28 +69,30 @@ export function renderDashboardHtml(authRequired: boolean): string {
     --accent-ink: #FFFFFF;
     --accent-soft: rgba(22, 163, 74, 0.12);
     --accent-glow: rgba(22, 163, 74, 0.22);
-    --link: #0284C7;
-    --link-soft: rgba(2, 132, 199, 0.12);
-    --danger: #DC2626;
-    --danger-hover: #B91C1C;
-    --danger-soft: rgba(220, 38, 38, 0.12);
-    --warning: #D97706;
-    --warning-soft: rgba(217, 119, 6, 0.12);
+    --link: #007AFF;
+    --link-soft: rgba(0, 122, 255, 0.12);
+    --danger: #D70015;
+    --danger-hover: #B80012;
+    --danger-soft: rgba(215, 0, 21, 0.11);
+    --warning: #B25000;
+    --warning-soft: rgba(255, 159, 10, 0.14);
     --geo: #7E22CE;
     --geo-soft: rgba(126, 34, 206, 0.12);
-    --ring: #0284C7;
-    --scrim: rgba(15, 23, 42, 0.62);
-    --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
-    --shadow-lg: 0 20px 45px rgba(15, 23, 42, 0.16);
+    --ring: #007AFF;
+    --scrim: rgba(15, 23, 42, 0.42);
+    --shadow-sm: 0 8px 24px rgba(15, 23, 42, 0.06), var(--glass-specular);
+    --shadow-lg: 0 28px 60px rgba(15, 23, 42, 0.18), var(--glass-specular);
     --color-scheme: light;
   }
 
   :root {
-    --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'IBM Plex Sans', 'Segoe UI', Roboto, sans-serif;
     --font-mono: 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    --radius-sm: 8px;
-    --radius-md: 12px;
-    --radius-lg: 16px;
+    --radius-sm: 12px;
+    --radius-md: 16px;
+    --radius-lg: 22px;
+    --glass-blur: blur(24px) saturate(185%);
+    --spring-ios: cubic-bezier(0.32, 0.72, 0, 1);
     --space-1: 4px;
     --space-2: 8px;
     --space-3: 12px;
@@ -99,7 +107,9 @@ export function renderDashboardHtml(authRequired: boolean): string {
 
   body {
     font-family: var(--font-sans);
-    background: var(--bg);
+    background-color: var(--bg);
+    background-image: var(--bg-mesh);
+    background-attachment: fixed;
     color: var(--text);
     min-height: 100vh;
     display: flex;
@@ -123,14 +133,16 @@ export function renderDashboardHtml(authRequired: boolean): string {
   .mono { font-family: var(--font-mono); }
   .tabular { font-variant-numeric: tabular-nums; }
 
-  /* ── Top Header ── */
+  /* ── Top Header (iOS Translucent Chrome) ── */
   .topbar {
     position: sticky;
     top: 0;
     z-index: 40;
-    background: color-mix(in srgb, var(--bg) 88%, transparent);
-    backdrop-filter: blur(12px);
-    border-bottom: 1px solid var(--border-subtle);
+    background: color-mix(in srgb, var(--surface) 82%, transparent);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 1px 0 var(--border-subtle);
   }
   .topbar-inner {
     max-width: 1080px;
@@ -193,26 +205,32 @@ export function renderDashboardHtml(authRequired: boolean): string {
     align-items: center;
     justify-content: center;
     gap: 7px;
-    min-height: 40px;
+    min-height: 42px;
     padding: 0 16px;
-    border-radius: var(--radius-sm);
+    border-radius: 12px;
     font-size: 0.875rem;
     font-weight: 600;
     border: 1px solid transparent;
-    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, opacity 150ms ease;
+    transition: transform 120ms var(--spring-ios), background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
     white-space: nowrap;
     text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
   }
+  .btn:active:not(:disabled) { transform: scale(0.975); }
   .btn:disabled { opacity: 0.5; cursor: not-allowed; }
   .btn-primary {
     background: var(--accent);
     color: var(--accent-ink);
+    box-shadow: 0 6px 18px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.25);
   }
   .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
   .btn-secondary {
     background: var(--surface-2);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
     border-color: var(--border);
     color: var(--text);
+    box-shadow: var(--glass-specular);
   }
   .btn-secondary:hover:not(:disabled) {
     background: var(--surface-3);
@@ -254,10 +272,11 @@ export function renderDashboardHtml(authRequired: boolean): string {
     color: var(--warning);
   }
   .btn-icon {
-    width: 36px;
-    height: 36px;
-    min-height: 36px;
+    width: 38px;
+    height: 38px;
+    min-height: 38px;
     padding: 0;
+    border-radius: 11px;
   }
 
   /* ── Layout Container ── */
@@ -271,6 +290,8 @@ export function renderDashboardHtml(authRequired: boolean): string {
 
   .card {
     background: var(--surface);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-sm);
@@ -454,8 +475,10 @@ export function renderDashboardHtml(authRequired: boolean): string {
   .pill-group {
     display: inline-flex;
     background: var(--surface-2);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
+    border-radius: 999px;
     padding: 3px;
     gap: 2px;
   }
@@ -465,10 +488,10 @@ export function renderDashboardHtml(authRequired: boolean): string {
     color: var(--text-muted);
     font-size: 0.76rem;
     font-weight: 600;
-    padding: 5px 10px;
-    border-radius: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
     min-height: 30px;
-    transition: background-color 150ms ease, color 150ms ease;
+    transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
   }
   .pill-btn:hover { color: var(--text); }
   .pill-btn[aria-checked="true"],
@@ -536,13 +559,16 @@ export function renderDashboardHtml(authRequired: boolean): string {
     text-align: left;
     width: 100%;
     background: var(--surface);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
     padding: 15px 17px;
     display: flex;
     flex-direction: column;
     gap: 8px;
-    transition: border-color 150ms ease, background-color 150ms ease, transform 120ms ease, box-shadow 150ms ease;
+    box-shadow: var(--shadow-sm);
+    transition: border-color 150ms ease, background-color 150ms ease, transform 180ms var(--spring-ios), box-shadow 150ms ease;
   }
   .kpi-card:hover {
     border-color: color-mix(in srgb, var(--link) 45%, var(--border));
@@ -650,18 +676,20 @@ export function renderDashboardHtml(authRequired: boolean): string {
   .dropdown-menu {
     position: absolute;
     right: 0;
-    top: calc(100% + 6px);
-    min-width: 196px;
+    top: calc(100% + 8px);
+    min-width: 204px;
     padding: 6px;
-    border-radius: var(--radius-sm);
-    background: var(--surface);
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--surface-solid) 86%, transparent);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
     border: 1px solid var(--border);
     box-shadow: var(--shadow-lg);
     z-index: 40;
     display: flex;
     flex-direction: column;
     gap: 2px;
-    animation: fadeSlideIn 120ms ease;
+    animation: fadeSlideIn 150ms var(--spring-ios);
   }
   .dropdown-item {
     width: 100%;
@@ -937,31 +965,34 @@ export function renderDashboardHtml(authRequired: boolean): string {
     animation: shimmer 1.4s infinite linear;
   }
 
-  /* ── Inspector Modal ── */
+  /* ── Inspector Modal (iOS Floating / Sheet Surface) ── */
   .modal-overlay {
     position: fixed;
     inset: 0;
     background: var(--scrim);
-    backdrop-filter: blur(5px);
+    backdrop-filter: blur(12px) saturate(150%);
+    -webkit-backdrop-filter: blur(12px) saturate(150%);
     z-index: 100;
     display: none;
     align-items: center;
     justify-content: center;
     padding: 18px;
   }
-  .modal-overlay.open { display: flex; animation: fadeIn 150ms ease; }
+  .modal-overlay.open { display: flex; animation: fadeIn 180ms ease; }
   .modal-dialog {
     width: 100%;
     max-width: 640px;
     max-height: 90vh;
-    background: var(--surface);
+    background: color-mix(in srgb, var(--surface-solid) 82%, transparent);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
     border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
+    border-radius: 24px;
     box-shadow: var(--shadow-lg);
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    animation: slideUp 180ms ease;
+    animation: slideUp 260ms var(--spring-ios);
   }
   .modal-header {
     padding: 16px 22px;
@@ -1660,26 +1691,28 @@ export function renderDashboardHtml(authRequired: boolean): string {
     gap: 16px;
   }
 
-  /* ── Toast ── */
+  /* ── Toast (iOS Dynamic Capsule Pill) ── */
   .toast {
     position: fixed;
     bottom: 24px;
     left: 50%;
     transform: translateX(-50%) translateY(16px);
-    background: var(--surface);
+    background: color-mix(in srgb, var(--surface-solid) 84%, transparent);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
     border: 1px solid var(--border);
     color: var(--text);
-    padding: 10px 16px;
-    border-radius: var(--radius-sm);
+    padding: 10px 18px;
+    border-radius: 999px;
     box-shadow: var(--shadow-lg);
     font-size: 0.85rem;
-    font-weight: 500;
+    font-weight: 600;
     display: flex;
     align-items: center;
     gap: 8px;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 160ms ease, transform 160ms ease;
+    transition: opacity 180ms ease, transform 240ms var(--spring-ios);
     z-index: 200;
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
@@ -1814,13 +1847,14 @@ export function renderDashboardHtml(authRequired: boolean): string {
       min-width: 0;
     }
 
-    /* Modals & Dialogs */
+    /* Modals & Dialogs (iOS Sheet Docking) */
     .modal-overlay {
-      padding: 8px;
+      padding: 0;
+      align-items: flex-end;
     }
     .modal-dialog {
-      max-height: 96vh;
-      border-radius: var(--radius);
+      max-height: 92vh;
+      border-radius: 24px 24px 0 0;
     }
     .modal-header {
       padding: 12px 14px;
@@ -1918,12 +1952,17 @@ export function renderDashboardHtml(authRequired: boolean): string {
 
   /* ── Workspace Nav Tabs ── */
   .workspace-nav {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 4px;
     margin-bottom: 22px;
-    border-bottom: 1px solid var(--border-subtle);
-    padding-bottom: 12px;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--border);
+    box-shadow: var(--glass-specular);
   }
   .workspace-tab {
     display: inline-flex;
@@ -1931,7 +1970,7 @@ export function renderDashboardHtml(authRequired: boolean): string {
     gap: 8px;
     padding: 8px 18px;
     min-height: 44px;
-    border-radius: var(--radius-sm);
+    border-radius: 999px;
     font-size: 0.88rem;
     font-weight: 600;
     color: var(--text-muted);
@@ -1942,15 +1981,14 @@ export function renderDashboardHtml(authRequired: boolean): string {
     user-select: none;
     -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
-    transition: all 140ms ease;
+    transition: all 180ms var(--spring-ios);
   }
   .workspace-tab:hover {
     color: var(--text);
-    background: var(--surface);
   }
   .workspace-tab[aria-selected="true"] {
     color: var(--text);
-    background: var(--surface-2);
+    background: var(--surface);
     border-color: var(--border);
     box-shadow: var(--shadow-sm);
   }
@@ -1978,8 +2016,11 @@ export function renderDashboardHtml(authRequired: boolean): string {
     margin-bottom: 20px;
     padding: 16px 20px;
     background: var(--surface);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
   }
   .bio-grid {
     display: grid;
@@ -1988,13 +2029,16 @@ export function renderDashboardHtml(authRequired: boolean): string {
   }
   .bio-card {
     background: var(--surface);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     padding: 18px 20px;
     display: flex;
     flex-direction: column;
     gap: 14px;
-    transition: transform 140ms ease, border-color 140ms ease;
+    box-shadow: var(--shadow-sm);
+    transition: transform 180ms var(--spring-ios), border-color 150ms ease;
   }
   .bio-card:hover {
     border-color: color-mix(in srgb, var(--accent) 40%, transparent);
