@@ -4426,8 +4426,75 @@ export default {
     ctx: ExecutionContext
   ): Promise<void> {
     await runSentinelScan(env, ctx);
+    ctx.waitUntil(pruneOldTelemetry(env));
   },
 } as ExportedHandler<Env>;
+
+async function pruneOldTelemetry(
+  env: Env,
+  opts?: { clickDays?: number; auditDays?: number; deliveryDays?: number; sentinelDays?: number }
+): Promise<{
+  ok: boolean;
+  backend: "d1" | "kv";
+  deleted: { clickEvents: number; auditLogs: number; webhookDeliveries: number; sentinelLogs: number };
+}> {
+  const zero = { clickEvents: 0, auditLogs: 0, webhookDeliveries: 0, sentinelLogs: 0 };
+  if (!env.DB) return { ok: true, backend: "kv", deleted: zero };
+
+  const clampDays = (val: number | undefined, fallback: number) =>
+    typeof val === "number" && Number.isFinite(val) ? Math.min(365, Math.max(7, Math.floor(val))) : fallback;
+
+  const cutoffs = {
+    click: new Date(Date.now() - clampDays(opts?.clickDays, 90) * 86400 * 1000).toISOString(),
+    audit: new Date(Date.now() - clampDays(opts?.auditDays, 90) * 86400 * 1000).toISOString(),
+    delivery: new Date(Date.now() - clampDays(opts?.deliveryDays, 30) * 86400 * 1000).toISOString(),
+    sentinel: new Date(Date.now() - clampDays(opts?.sentinelDays, 30) * 86400 * 1000).toISOString(),
+  };
+
+  const deleteOlderThan = async (table: string, col: string, cutoffIso: string): Promise<number> => {
+    try {
+      const res = await env.DB!.prepare(`DELETE FROM ${table} WHERE ${col} < ?`).bind(cutoffIso).run();
+      return Number((res as any)?.meta?.changes || 0);
+    } catch {
+      return 0;
+    }
+  };
+
+  const [clickEvents, auditLogs, webhookDeliveries, sentinelLogs] = await Promise.all([
+    deleteOlderThan("click_events", "ts", cutoffs.click),
+    deleteOlderThan("audit_logs", "ts", cutoffs.audit),
+    deleteOlderThan("webhook_deliveries", "ts", cutoffs.delivery),
+    deleteOlderThan("sentinel_logs", "checked_at", cutoffs.sentinel),
+  ]);
+
+  return {
+    ok: true,
+    backend: "d1",
+    deleted: { clickEvents, auditLogs, webhookDeliveries, sentinelLogs },
+  };
+}
+
+async function handleMaintenancePrune(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const auth = await authenticateApiRequest(req, env, ctx);
+  if (!auth.ok) return auth.response!;
+
+  let body: { clickDays?: number; auditDays?: number; deliveryDays?: number; sentinelDays?: number } = {};
+  try {
+    const rawText = await req.text();
+    if (rawText.trim()) body = JSON.parse(rawText);
+  } catch {
+    return err("Invalid JSON body", 400);
+  }
+
+  const result = await pruneOldTelemetry(env, body);
+  await recordAuditEvent(env, {
+    actor: resolveActor(auth),
+    action: "maintenance.prune",
+    target: result.backend,
+    details: JSON.stringify(result.deleted),
+  });
+  return json(result);
+}
 
 async function handleRoute(
   req: Request,
@@ -4675,6 +4742,7 @@ async function handleRoute(
   if (path === "/api/shorten" && req.method === "POST") return handleShorten(req, env, ctx);
   if (path === "/api/campaigns" && req.method === "POST") return handleCreateCampaign(req, env, ctx);
   if (path === "/api/sentinel/scan" && req.method === "POST") return handleSentinelScan(req, env, ctx);
+  if (path === "/api/maintenance/prune" && req.method === "POST") return handleMaintenancePrune(req, env, ctx);
   if (path === "/api/bulk-delete" && req.method === "POST") return handleBulkDelete(req, env, ctx);
   if (path === "/api/links/batch-update" && req.method === "POST") return handleBatchUpdate(req, env, ctx);
   if (path === "/api/import" && req.method === "POST") return handleImport(req, env, ctx);

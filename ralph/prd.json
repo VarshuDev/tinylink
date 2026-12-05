@@ -1,17 +1,16 @@
 {
   "project": "TinyLink",
   "branchName": "main",
-  "description": "TinyLink v8.0 & RequestBin Pro: Webhook Delivery Ledger, Audit CSV & D1 Ranges, /api/docs WCAG 100, and RequestBin Clear/Presets",
+  "description": "TinyLink v9.0 & RequestBin Theme Pro: D1 Telemetry Retention Pruner, Glassmorphic Public Templates, and RequestBin Light/Dark iOS Toggle",
   "userStories": [
     {
-      "id": "US-025",
-      "title": "Webhook Delivery Ledger & Replay Protection Headers",
-      "description": "As an engineer, I want every outgoing webhook dispatch logged with delivery ID, timestamp header, HTTP status, and latency so I can debug consumer failures.",
+      "id": "US-030",
+      "title": "D1 Telemetry Retention Pruner & /api/maintenance/prune",
+      "description": "As a platform operator, I want old D1 telemetry and audit logs pruned automatically via cron or /api/maintenance/prune so database storage stays bounded.",
       "acceptanceCriteria": [
-        "schema.sql defines webhook_deliveries table and index",
-        "dispatchWebhookEvent sends X-TinyLink-Delivery and X-TinyLink-Timestamp and logs receipts to D1 + KV",
-        "GET /api/webhooks/deliveries returns recent webhook deliveries",
-        "Webhooks modal displays recent deliveries table",
+        "pruneOldTelemetry trims old click_events, audit_logs, webhook_deliveries, and sentinel_logs rows in D1",
+        "scheduled() triggers pruneOldTelemetry alongside runSentinelScan",
+        "POST /api/maintenance/prune requires admin auth and returns deleted counts per table",
         "Typecheck and tests pass"
       ],
       "priority": 1,
@@ -19,13 +18,11 @@
       "notes": ""
     },
     {
-      "id": "US-026",
-      "title": "Audit Log CSV Export & D1 Telemetry Date-Range Filtering",
-      "description": "As an administrator, I want to export audit logs as CSV and filter D1 telemetry by 24h, 7d, 30d, or all.",
+      "id": "US-031",
+      "title": "Glassmorphic Public Pages & Status/Stats Templates",
+      "description": "As an end-user landing on a public stats or status page, I want consistent frosted iOS glassmorphic surfaces matching the main console.",
       "acceptanceCriteria": [
-        "GET /api/audit supports format=csv and q filter",
-        "Audit Trail modal includes Export CSV button and search filter",
-        "GET /api/telemetry/d1 supports range=24h|7d|30d|all",
+        "renderStatusPage and renderPublicStatsPage use frosted backdrop blur, 22-24px squircle cards, and specular borders",
         "Typecheck and tests pass"
       ],
       "priority": 2,
@@ -33,42 +30,28 @@
       "notes": ""
     },
     {
-      "id": "US-027",
-      "title": "Docs & Secondary Pages WCAG A11y Remediation",
-      "description": "As a developer using /api/docs or public pages, I want zero console errors, semantic headings, meta descriptions, and 100 Lighthouse accessibility.",
+      "id": "US-032",
+      "title": "RequestBin iOS Light & Dark Glassmorphic Theme Toggle",
+      "description": "As a RequestBin user, I want to switch cleanly between iOS Dark Glass and Light Porcelain Glass with persistent state and WCAG 100 accessibility.",
       "acceptanceCriteria": [
-        "Audit live /api/docs via Chrome DevTools MCP and inspect src/pages.ts templates",
-        "Remediate any missing meta descriptions, orphaned controls, touch targets, or syntax issues",
-        "Verify /api/docs Lighthouse accessibility >= 95 and new Function(DOCS_PAGE_JS) passes",
-        "Typecheck and tests pass"
+        "webhook-tester/src/ui.ts defines data-theme='light' and data-theme='dark' CSS tokens with backdrop blur",
+        "Topbar includes accessible #themeToggleBtn with >= 44px touch target persisting choice to localStorage",
+        "new Function(APP_JS) passes and Lighthouse Accessibility remains 100"
       ],
       "priority": 3,
       "passes": true,
       "notes": ""
     },
     {
-      "id": "US-028",
-      "title": "RequestBin Clear Requests & Event Presets",
-      "description": "As a webhook tester user, I want to clear captured requests in a bin and fire realistic TinyLink event payloads in one click.",
+      "id": "US-033",
+      "title": "Production Deploys, Live Verification, Commit & Briefing",
+      "description": "As a release owner, I want all apps deployed, verified live via smoke and Chrome DevTools MCP, committed cleanly, and summarized.",
       "acceptanceCriteria": [
-        "DELETE /api/bins/:slug/requests clears request history while preserving bin & mock response config",
-        "RequestBin UI provides Clear Requests button, event preset selector, cache-busted script query param, and accessible labels",
-        "Typecheck and tests pass"
+        "Deploy TinyLink Worker, TinyLink Pages, and Webhook Tester Worker",
+        "Verify live smoke checks and Chrome DevTools MCP audits",
+        "Commit cleanly on main and produce v9.0 briefing"
       ],
       "priority": 4,
-      "passes": true,
-      "notes": ""
-    },
-    {
-      "id": "US-029",
-      "title": "D1 Migrations, Production Deploys, Live Chrome Verification & Commit",
-      "description": "As a release owner, I want remote D1 migrated, production apps deployed, live DevTools audits passing, git committed cleanly, and an updated executive briefing.",
-      "acceptanceCriteria": [
-        "Migrate local & remote D1, deploy TinyLink Worker, TinyLink Pages, and Webhook Tester Worker",
-        "Run live smoke checks and Chrome DevTools MCP audits across /, /api/docs, and RequestBin",
-        "Commit cleanly in url-shortener and generate v8.0 executive deck artifact"
-      ],
-      "priority": 5,
       "passes": true,
       "notes": ""
     }

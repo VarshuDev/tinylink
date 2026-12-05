@@ -1,0 +1,76 @@
+{
+  "project": "TinyLink",
+  "branchName": "main",
+  "description": "TinyLink v8.0 & RequestBin Pro: Webhook Delivery Ledger, Audit CSV & D1 Ranges, /api/docs WCAG 100, and RequestBin Clear/Presets",
+  "userStories": [
+    {
+      "id": "US-025",
+      "title": "Webhook Delivery Ledger & Replay Protection Headers",
+      "description": "As an engineer, I want every outgoing webhook dispatch logged with delivery ID, timestamp header, HTTP status, and latency so I can debug consumer failures.",
+      "acceptanceCriteria": [
+        "schema.sql defines webhook_deliveries table and index",
+        "dispatchWebhookEvent sends X-TinyLink-Delivery and X-TinyLink-Timestamp and logs receipts to D1 + KV",
+        "GET /api/webhooks/deliveries returns recent webhook deliveries",
+        "Webhooks modal displays recent deliveries table",
+        "Typecheck and tests pass"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-026",
+      "title": "Audit Log CSV Export & D1 Telemetry Date-Range Filtering",
+      "description": "As an administrator, I want to export audit logs as CSV and filter D1 telemetry by 24h, 7d, 30d, or all.",
+      "acceptanceCriteria": [
+        "GET /api/audit supports format=csv and q filter",
+        "Audit Trail modal includes Export CSV button and search filter",
+        "GET /api/telemetry/d1 supports range=24h|7d|30d|all",
+        "Typecheck and tests pass"
+      ],
+      "priority": 2,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-027",
+      "title": "Docs & Secondary Pages WCAG A11y Remediation",
+      "description": "As a developer using /api/docs or public pages, I want zero console errors, semantic headings, meta descriptions, and 100 Lighthouse accessibility.",
+      "acceptanceCriteria": [
+        "Audit live /api/docs via Chrome DevTools MCP and inspect src/pages.ts templates",
+        "Remediate any missing meta descriptions, orphaned controls, touch targets, or syntax issues",
+        "Verify /api/docs Lighthouse accessibility >= 95 and new Function(DOCS_PAGE_JS) passes",
+        "Typecheck and tests pass"
+      ],
+      "priority": 3,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-028",
+      "title": "RequestBin Clear Requests & Event Presets",
+      "description": "As a webhook tester user, I want to clear captured requests in a bin and fire realistic TinyLink event payloads in one click.",
+      "acceptanceCriteria": [
+        "DELETE /api/bins/:slug/requests clears request history while preserving bin & mock response config",
+        "RequestBin UI provides Clear Requests button, event preset selector, cache-busted script query param, and accessible labels",
+        "Typecheck and tests pass"
+      ],
+      "priority": 4,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-029",
+      "title": "D1 Migrations, Production Deploys, Live Chrome Verification & Commit",
+      "description": "As a release owner, I want remote D1 migrated, production apps deployed, live DevTools audits passing, git committed cleanly, and an updated executive briefing.",
+      "acceptanceCriteria": [
+        "Migrate local & remote D1, deploy TinyLink Worker, TinyLink Pages, and Webhook Tester Worker",
+        "Run live smoke checks and Chrome DevTools MCP audits across /, /api/docs, and RequestBin",
+        "Commit cleanly in url-shortener and generate v8.0 executive deck artifact"
+      ],
+      "priority": 5,
+      "passes": true,
+      "notes": ""
+    }
+  ]
+}

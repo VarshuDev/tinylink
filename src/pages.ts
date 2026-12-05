@@ -392,8 +392,11 @@ export function renderStatusPage(opts: StatusPageOptions): string {
       width: 100%;
       max-width: 460px;
       background: var(--surface);
+      backdrop-filter: blur(24px) saturate(185%);
+      -webkit-backdrop-filter: blur(24px) saturate(185%);
       border: 1px solid var(--border);
-      border-radius: 14px;
+      border-radius: 24px;
+      box-shadow: 0 24px 54px rgba(0, 0, 0, 0.28), var(--glass-specular);
       padding: 36px 32px;
       text-align: center;
     }
@@ -1275,20 +1278,20 @@ export function renderPublicStatsPage(opts: PublicStatsPageOptions): string {
     .brand { display: inline-flex; align-items: center; gap: 9px; text-decoration: none; color: var(--text); font-family: 'Fira Code', monospace; font-weight: 700; font-size: 1rem; }
     .brand-mark { width: 28px; height: 28px; border-radius: 7px; background: var(--accent-soft); border: 1px solid rgba(34, 197, 94, 0.3); display: inline-flex; align-items: center; justify-content: center; color: var(--cta); }
     .badge { font-size: 0.72rem; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--text-muted); }
-    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 18px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03); }
+    .card { background: var(--surface); backdrop-filter: blur(24px) saturate(185%); -webkit-backdrop-filter: blur(24px) saturate(185%); border: 1px solid var(--border); border-radius: 24px; padding: 22px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 18px 42px rgba(0, 0, 0, 0.26), var(--glass-specular); }
     .hero-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
     .slug-title { font-family: 'Fira Code', monospace; font-size: 1.25rem; font-weight: 700; color: var(--link); text-decoration: none; }
     .slug-title:hover { text-decoration: underline; }
     .pill-ok { background: var(--accent-soft); color: var(--cta); padding: 4px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
     .pill-danger { background: var(--danger-soft); color: var(--danger); padding: 4px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
-    .dest-box { padding: 11px 13px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; font-family: 'Fira Code', monospace; font-size: 0.8rem; color: var(--text-muted); word-break: break-all; }
+    .dest-box { padding: 11px 13px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; font-family: 'Fira Code', monospace; font-size: 0.8rem; color: var(--text-muted); word-break: break-all; }
     .tag-row { display: flex; gap: 6px; flex-wrap: wrap; }
     .tag-chip { font-family: 'Fira Code', monospace; font-size: 0.72rem; padding: 2px 8px; border-radius: 6px; background: var(--link-soft); color: var(--link); }
     .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-    .kpi { background: var(--surface-2); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 12px 14px; }
+    .kpi { background: var(--surface-2); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 14px; box-shadow: var(--glass-specular); }
     .kpi-lbl { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 4px; }
     .kpi-val { font-family: 'Fira Code', monospace; font-size: 1.1rem; font-weight: 700; }
-    .chart-box { background: var(--surface-2); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 14px; }
+    .chart-box { background: var(--surface-2); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 14px; box-shadow: var(--glass-specular); }
     .chart-empty { text-align: center; color: var(--text-muted); font-size: 0.85rem; padding: 18px; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
     .sec-title { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 10px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 6px; }

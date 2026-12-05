@@ -3615,4 +3615,83 @@ describe("TinyLink Worker", () => {
     const docsJs = await (await worker.fetch!(makeRequest("/assets/docs.js"), env, ctx)).text();
     expect(() => new Function(docsJs)).not.toThrow();
   });
+
+  it("supports v9.0 maintenance telemetry prune endpoint and glassmorphic public templates", async () => {
+    const env = makeEnv();
+    const { ctx } = makeCtx();
+
+    // Unauthenticated maintenance call should be rejected
+    const unauthRes = await worker.fetch!(
+      makeRequest("/api/maintenance/prune", { method: "POST" }),
+      env,
+      ctx
+    );
+    expect(unauthRes.status).toBe(401);
+
+    // Mock D1 pruning deletes across tables
+    const pruneQueries: string[] = [];
+    const envWithDb = {
+      ...env,
+      DB: {
+        prepare(sql: string) {
+          return {
+            bind() {
+              return {
+                async run() {
+                  pruneQueries.push(sql);
+                  return { success: true, meta: { changes: 3 } };
+                },
+                async all() {
+                  return { results: [] };
+                },
+              };
+            },
+          };
+        },
+      } as unknown as D1Database,
+    };
+
+    const pruneRes = await worker.fetch!(
+      makeRequest("/api/maintenance/prune", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${env.ADMIN_TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ clickDays: 60, auditDays: 45, deliveryDays: 14, sentinelDays: 14 }),
+      }),
+      envWithDb,
+      ctx
+    );
+    expect(pruneRes.status).toBe(200);
+    const pruneData = (await pruneRes.json()) as {
+      ok: boolean;
+      backend: string;
+      deleted: { clickEvents: number; auditLogs: number; webhookDeliveries: number; sentinelLogs: number };
+    };
+    expect(pruneData.ok).toBe(true);
+    expect(pruneData.backend).toBe("d1");
+    expect(pruneData.deleted.clickEvents).toBe(3);
+    expect(pruneData.deleted.webhookDeliveries).toBe(3);
+    expect(pruneQueries.some((q) => q.includes("DELETE FROM click_events"))).toBe(true);
+    expect(pruneQueries.some((q) => q.includes("DELETE FROM audit_logs"))).toBe(true);
+
+    // Public 404 status page & public stats page render frosted iOS glassmorphic cards
+    const notFoundHtml = await (await worker.fetch!(makeRequest("/definitely-missing-slug-999"), env, ctx)).text();
+    expect(notFoundHtml).toContain("backdrop-filter: blur(24px)");
+    expect(notFoundHtml).toContain("border-radius: 24px");
+
+    await worker.fetch!(
+      makeRequest("/api/shorten", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.ADMIN_TOKEN}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ url: "https://example.com/glass-stats", custom: "glass-stats", publicStats: true }),
+      }),
+      env,
+      ctx
+    );
+    const statsHtml = await (await worker.fetch!(makeRequest("/s/glass-stats"), env, ctx)).text();
+    expect(statsHtml).toContain("backdrop-filter: blur(24px)");
+    expect(statsHtml).toContain("border-radius: 24px");
+  });
 });
