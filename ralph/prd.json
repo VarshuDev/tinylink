@@ -1,16 +1,15 @@
 {
   "project": "TinyLink",
   "branchName": "main",
-  "description": "TinyLink v9.0 & RequestBin Theme Pro: D1 Telemetry Retention Pruner, Glassmorphic Public Templates, and RequestBin Light/Dark iOS Toggle",
+  "description": "TinyLink v10.0: Global D1 Telemetry & Goals Console View (24h/7d/30d/All)",
   "userStories": [
     {
-      "id": "US-030",
-      "title": "D1 Telemetry Retention Pruner & /api/maintenance/prune",
-      "description": "As a platform operator, I want old D1 telemetry and audit logs pruned automatically via cron or /api/maintenance/prune so database storage stays bounded.",
+      "id": "US-034",
+      "title": "/api/telemetry/d1 SQL Aggregates & KV Fallback Summaries",
+      "description": "As an operator, I want /api/telemetry/d1 to return totalClicks, totalGoals, topSlugs, countryBreakdown, deviceBreakdown, and timeline buckets across D1 and KV.",
       "acceptanceCriteria": [
-        "pruneOldTelemetry trims old click_events, audit_logs, webhook_deliveries, and sentinel_logs rows in D1",
-        "scheduled() triggers pruneOldTelemetry alongside runSentinelScan",
-        "POST /api/maintenance/prune requires admin auth and returns deleted counts per table",
+        "handleTelemetryD1 returns summary, topSlugs, countryBreakdown, deviceBreakdown, and timeline in D1 and KV modes",
+        "Supports range=24h|7d|30d|all consistently",
         "Typecheck and tests pass"
       ],
       "priority": 1,
@@ -18,40 +17,27 @@
       "notes": ""
     },
     {
-      "id": "US-031",
-      "title": "Glassmorphic Public Pages & Status/Stats Templates",
-      "description": "As an end-user landing on a public stats or status page, I want consistent frosted iOS glassmorphic surfaces matching the main console.",
+      "id": "US-035",
+      "title": "Glassmorphic Telemetry Console Tab (24h/7d/30d/All)",
+      "description": "As a growth lead, I want a dedicated Telemetry tab in the console with time-window pills, top links, geo/device bars, conversion goals, and Sentinel uptime latency.",
       "acceptanceCriteria": [
-        "renderStatusPage and renderPublicStatsPage use frosted backdrop blur, 22-24px squircle cards, and specular borders",
-        "Typecheck and tests pass"
+        "workspace-nav includes #navTelemetryBtn with full ARIA tablist + arrow-key support",
+        "#viewTelemetry renders glassmorphic KPI cards, timeline chart, top links, geo/device breakdowns, goals, and Sentinel health",
+        "new Function(DASHBOARD_APP_JS) passes and UI meets >= 44px touch targets"
       ],
       "priority": 2,
       "passes": true,
       "notes": ""
     },
     {
-      "id": "US-032",
-      "title": "RequestBin iOS Light & Dark Glassmorphic Theme Toggle",
-      "description": "As a RequestBin user, I want to switch cleanly between iOS Dark Glass and Light Porcelain Glass with persistent state and WCAG 100 accessibility.",
+      "id": "US-036",
+      "title": "Deployments, Smoke & Chrome DevTools Verification, Commit & Briefing",
+      "description": "As a release owner, I want TinyLink Worker & Pages deployed, verified live, committed cleanly on main, and summarized.",
       "acceptanceCriteria": [
-        "webhook-tester/src/ui.ts defines data-theme='light' and data-theme='dark' CSS tokens with backdrop blur",
-        "Topbar includes accessible #themeToggleBtn with >= 44px touch target persisting choice to localStorage",
-        "new Function(APP_JS) passes and Lighthouse Accessibility remains 100"
+        "Run check, test, build:pages, deploy, deploy:pages, smoke, and Chrome DevTools audit",
+        "Commit cleanly on main and produce v10.0 briefing"
       ],
       "priority": 3,
-      "passes": true,
-      "notes": ""
-    },
-    {
-      "id": "US-033",
-      "title": "Production Deploys, Live Verification, Commit & Briefing",
-      "description": "As a release owner, I want all apps deployed, verified live via smoke and Chrome DevTools MCP, committed cleanly, and summarized.",
-      "acceptanceCriteria": [
-        "Deploy TinyLink Worker, TinyLink Pages, and Webhook Tester Worker",
-        "Verify live smoke checks and Chrome DevTools MCP audits",
-        "Commit cleanly on main and produce v9.0 briefing"
-      ],
-      "priority": 4,
       "passes": true,
       "notes": ""
     }

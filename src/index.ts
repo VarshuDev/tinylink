@@ -2139,6 +2139,70 @@ function resolveTelemetrySinceIso(rangeParam: string | null): { range: "24h" | "
   };
 }
 
+function buildTelemetryPayload(
+  backend: "d1" | "kv",
+  range: "24h" | "7d" | "30d" | "all",
+  clicks: ClickStreamEntry[],
+  goalTotals: Array<{ goal: string; count: number }>,
+  sentinelLogs: Array<{ slug: string; ok: number | boolean; status: number; latency_ms: number; checked_at: string }>,
+  totalClicksOverride?: number
+) {
+  const slugCounts = new Map<string, number>();
+  const countryCounts = new Map<string, number>();
+  const deviceCounts = new Map<string, number>();
+  const timelineCounts = new Map<string, number>();
+
+  for (const c of clicks) {
+    if (c.slug) slugCounts.set(c.slug, (slugCounts.get(c.slug) || 0) + 1);
+    const country = c.country || "XX";
+    countryCounts.set(country, (countryCounts.get(country) || 0) + 1);
+    const device = c.device || "desktop";
+    deviceCounts.set(device, (deviceCounts.get(device) || 0) + 1);
+    const ts = c.timestamp || "";
+    const bucket = range === "24h" ? (ts.length >= 13 ? `${ts.slice(0, 13)}:00` : ts.slice(0, 10)) : ts.slice(0, 10);
+    if (bucket.length >= 10) {
+      timelineCounts.set(bucket, (timelineCounts.get(bucket) || 0) + 1);
+    }
+  }
+
+  const sortTop = <K extends string>(m: Map<string, number>, field: K, limit: number) =>
+    Array.from(m.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, limit)
+      .map(([k, count]) => ({ [field]: k, count }) as Record<K, string> & { count: number });
+
+  const totalClicks = typeof totalClicksOverride === "number" ? totalClicksOverride : clicks.length;
+  const totalGoals = goalTotals.reduce((acc, g) => acc + Number(g.count || 0), 0);
+  const healthyChecks = sentinelLogs.filter((s) => Boolean(s.ok)).length;
+  const avgSentinelLatencyMs = sentinelLogs.length
+    ? Math.round(sentinelLogs.reduce((acc, s) => acc + Number(s.latency_ms || 0), 0) / sentinelLogs.length)
+    : 0;
+
+  return {
+    ok: true,
+    backend,
+    range,
+    summary: {
+      totalClicks,
+      totalGoals,
+      uniqueSlugs: slugCounts.size,
+      avgSentinelLatencyMs,
+      healthyChecks,
+      totalChecks: sentinelLogs.length,
+    },
+    topSlugs: sortTop(slugCounts, "slug", 8),
+    countryBreakdown: sortTop(countryCounts, "country", 8),
+    deviceBreakdown: sortTop(deviceCounts, "device", 6),
+    timeline: Array.from(timelineCounts.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .slice(-24)
+      .map(([bucket, count]) => ({ bucket, count })),
+    recentClicks: clicks.slice(0, 50),
+    goalTotals,
+    sentinelLogs,
+  };
+}
+
 async function handleTelemetryD1(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const auth = await authenticateApiRequest(req, env, ctx, "read:analytics");
   if (!auth.ok) return auth.response!;
@@ -2152,14 +2216,7 @@ async function handleTelemetryD1(req: Request, env: Env, ctx: ExecutionContext):
     let list: ClickStreamEntry[] = raw ? JSON.parse(raw) : [];
     if (filterSlug) list = list.filter((c) => c.slug.toLowerCase() === filterSlug);
     if (sinceIso) list = list.filter((c) => c.timestamp >= sinceIso);
-    return json({
-      ok: true,
-      backend: "kv",
-      range,
-      recentClicks: list,
-      goalTotals: [],
-      sentinelLogs: [],
-    });
+    return json(buildTelemetryPayload("kv", range, list, [], []));
   }
 
   try {
@@ -2175,35 +2232,46 @@ async function handleTelemetryD1(req: Request, env: Env, ctx: ExecutionContext):
     }
     const clickWhereSql = clickWhere.length ? `WHERE ${clickWhere.join(" AND ")}` : "";
     const clicksRes = await env.DB.prepare(
-      `SELECT slug, ts as timestamp, country, device, referrer, destination, split_label FROM click_events ${clickWhereSql} ORDER BY ts DESC LIMIT 50`
+      `SELECT slug, ts as timestamp, country, device, referrer, destination, split_label FROM click_events ${clickWhereSql} ORDER BY ts DESC LIMIT 500`
     )
       .bind(...clickParams)
-      .all();
+      .all<ClickStreamEntry>();
 
     const goalsRes = await env.DB.prepare(
       `SELECT goal, COUNT(*) as count FROM goal_conversions ${clickWhereSql} GROUP BY goal ORDER BY count DESC`
     )
       .bind(...clickParams)
-      .all();
+      .all<{ goal: string; count: number }>();
 
     const sentinelRes = filterSlug
       ? await env.DB.prepare(
           "SELECT slug, ok, status, latency_ms, checked_at FROM sentinel_logs WHERE LOWER(slug) = ? ORDER BY checked_at DESC LIMIT 25"
         )
           .bind(filterSlug)
-          .all()
+          .all<{ slug: string; ok: number; status: number; latency_ms: number; checked_at: string }>()
       : await env.DB.prepare(
           "SELECT slug, ok, status, latency_ms, checked_at FROM sentinel_logs ORDER BY checked_at DESC LIMIT 25"
-        ).all();
+        ).all<{ slug: string; ok: number; status: number; latency_ms: number; checked_at: string }>();
 
-    return json({
-      ok: true,
-      backend: "d1",
-      range,
-      recentClicks: clicksRes.results || [],
-      goalTotals: goalsRes.results || [],
-      sentinelLogs: sentinelRes.results || [],
-    });
+    let exactTotal: number | undefined;
+    try {
+      const cntRes = await env.DB.prepare(`SELECT COUNT(*) as total FROM click_events ${clickWhereSql}`)
+        .bind(...clickParams)
+        .all<{ total?: number }>();
+      const row = cntRes?.results?.[0];
+      if (row && typeof row.total === "number") exactTotal = row.total;
+    } catch {}
+
+    return json(
+      buildTelemetryPayload(
+        "d1",
+        range,
+        clicksRes.results || [],
+        goalsRes.results || [],
+        sentinelRes.results || [],
+        exactTotal
+      )
+    );
   } catch (e: any) {
     return err(`D1 query failed: ${e?.message || "unknown error"}`, 500);
   }

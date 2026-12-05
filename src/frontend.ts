@@ -2305,6 +2305,57 @@ export function renderDashboardHtml(authRequired: boolean): string {
     align-items: center;
     gap: 4px;
   }
+
+  /* ── Global Telemetry View ── */
+  .tel-card { padding: 20px; margin-bottom: 18px; }
+  .tel-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+  .tel-section-title { font-size: 0.94rem; font-weight: 700; color: var(--text); }
+  .tel-section-sub { font-size: 0.78rem; color: var(--text-muted); }
+  .tel-grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 18px; }
+  @media (max-width: 820px) { .tel-grid-2 { grid-template-columns: 1fr; } }
+  .tel-timeline {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    height: 120px;
+    padding-top: 10px;
+  }
+  .tel-bar-col {
+    flex: 1;
+    min-width: 10px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  .tel-bar {
+    width: 100%;
+    max-width: 28px;
+    min-height: 4px;
+    border-radius: 6px 6px 3px 3px;
+    background: linear-gradient(180deg, var(--link) 0%, color-mix(in srgb, var(--link) 45%, var(--accent)) 100%);
+    transition: height 220ms var(--spring-ios);
+  }
+  .tel-bar-lbl { font-size: 0.65rem; font-family: var(--font-mono); color: var(--text-muted); white-space: nowrap; }
+  .tel-list { display: flex; flex-direction: column; gap: 10px; }
+  .tel-list-row { display: flex; flex-direction: column; gap: 4px; }
+  .tel-list-meta { display: flex; align-items: center; justify-content: space-between; font-size: 0.82rem; gap: 8px; }
+  .tel-track { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+  .tel-fill { height: 100%; border-radius: 999px; background: var(--accent); }
+  .tel-fill.blue { background: var(--link); }
+  .tel-slug-btn {
+    border: none;
+    background: transparent;
+    color: var(--link);
+    font-family: var(--font-mono);
+    font-size: 0.84rem;
+    font-weight: 600;
+    padding: 0;
+    text-align: left;
+  }
+  .tel-slug-btn:hover { text-decoration: underline; }
 </style>
 </head>
 <body>
@@ -2401,6 +2452,11 @@ export function renderDashboardHtml(authRequired: boolean): string {
         <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="128" cy="96" r="64"/><path d="M32,216c0-48,42.67-80,96-80s96,32,96,80"/></svg>
         <span>Bio Pages</span>
         <span class="workspace-tab-count" id="bioCountBadge">0</span>
+      </button>
+      <button type="button" class="workspace-tab" id="navTelemetryBtn" role="tab" aria-selected="false" aria-controls="viewTelemetry" tabindex="-1">
+        <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="48" y1="208" x2="48" y2="136"/><line x1="104" y1="208" x2="104" y2="88"/><line x1="160" y1="208" x2="160" y2="120"/><line x1="216" y1="208" x2="216" y2="48"/></svg>
+        <span>Telemetry</span>
+        <span class="workspace-tab-count" id="telemetryBackendBadge">D1</span>
       </button>
     </nav>
 
@@ -2939,6 +2995,48 @@ export function renderDashboardHtml(authRequired: boolean): string {
 
       <div id="bioPagesContainer"></div>
     </div>
+
+    <!-- Global Telemetry & Goals View -->
+    <div id="viewTelemetry" role="tabpanel" aria-labelledby="navTelemetryBtn" hidden>
+      <div class="bio-view-header">
+        <div>
+          <h2 style="font-size:1.15rem;font-weight:700;color:var(--text);letter-spacing:-0.02em;">Global Edge Telemetry &amp; Goals</h2>
+          <p style="font-size:0.83rem;color:var(--text-muted);margin-top:2px;">Windowed click throughput, goal conversions, top destinations, and Sentinel uptime latency.</p>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div class="pill-group" id="telemetryRangePills" role="radiogroup" aria-label="Telemetry time window">
+            <button type="button" class="pill-btn" data-range="24h" role="radio" aria-checked="true">24h</button>
+            <button type="button" class="pill-btn" data-range="7d" role="radio" aria-checked="false">7d</button>
+            <button type="button" class="pill-btn" data-range="30d" role="radio" aria-checked="false">30d</button>
+            <button type="button" class="pill-btn" data-range="all" role="radio" aria-checked="false">All</button>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="refreshTelemetryBtn">Refresh</button>
+        </div>
+      </div>
+
+      <section class="kpi-grid" aria-label="Telemetry Window KPIs">
+        <div class="kpi-card">
+          <div class="kpi-top"><span>Window Clicks</span><span class="kpi-icon green" aria-hidden="true">CLK</span></div>
+          <div class="kpi-foot"><span class="kpi-val tabular" id="telKpiClicks">-</span><span class="kpi-hint" id="telRangeLabel">Last 24h</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-top"><span>Goal Conversions</span><span class="kpi-icon sky" aria-hidden="true">GOL</span></div>
+          <div class="kpi-foot"><span class="kpi-val tabular" id="telKpiGoals">-</span><span class="kpi-hint">Tracked events</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-top"><span>Active Slugs</span><span class="kpi-icon green" aria-hidden="true">URL</span></div>
+          <div class="kpi-foot"><span class="kpi-val tabular" id="telKpiSlugs">-</span><span class="kpi-hint">Unique targets</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-top"><span>Sentinel Latency</span><span class="kpi-icon amber" aria-hidden="true">MS</span></div>
+          <div class="kpi-foot"><span class="kpi-val tabular" id="telKpiLatency">-</span><span class="kpi-hint" id="telKpiHealthHint">Monitor checks</span></div>
+        </div>
+      </section>
+
+      <div id="telemetryContent">
+        <div class="card tel-card" style="text-align:center;color:var(--text-muted);">Open Telemetry tab to load edge metrics.</div>
+      </div>
+    </div>
   </div>
 </main>
 
@@ -3202,10 +3300,23 @@ export const DASHBOARD_APP_JS = `(function() {
   var currentWorkspaceTab = 'links';
   var navLinksBtn = document.getElementById('navLinksBtn');
   var navBioBtn = document.getElementById('navBioBtn');
+  var navTelemetryBtn = document.getElementById('navTelemetryBtn');
   var viewLinks = document.getElementById('viewLinks');
   var viewBio = document.getElementById('viewBio');
+  var viewTelemetry = document.getElementById('viewTelemetry');
   var linksCountBadge = document.getElementById('linksCountBadge');
   var bioCountBadge = document.getElementById('bioCountBadge');
+  var telemetryBackendBadge = document.getElementById('telemetryBackendBadge');
+  var telemetryRangePills = document.getElementById('telemetryRangePills');
+  var refreshTelemetryBtn = document.getElementById('refreshTelemetryBtn');
+  var telemetryContent = document.getElementById('telemetryContent');
+  var telKpiClicks = document.getElementById('telKpiClicks');
+  var telKpiGoals = document.getElementById('telKpiGoals');
+  var telKpiSlugs = document.getElementById('telKpiSlugs');
+  var telKpiLatency = document.getElementById('telKpiLatency');
+  var telRangeLabel = document.getElementById('telRangeLabel');
+  var telKpiHealthHint = document.getElementById('telKpiHealthHint');
+  var currentTelemetryRange = '24h';
   var createBioBtn = document.getElementById('createBioBtn');
   var bioPagesContainer = document.getElementById('bioPagesContainer');
 
@@ -3461,24 +3572,151 @@ export const DASHBOARD_APP_JS = `(function() {
   // ── Workspace Tab Switching ──
   function switchWorkspaceTab(tab) {
     currentWorkspaceTab = tab;
-    var isLinks = tab === 'links';
-    if (navLinksBtn) {
-      navLinksBtn.setAttribute('aria-selected', isLinks ? 'true' : 'false');
-      navLinksBtn.tabIndex = isLinks ? 0 : -1;
-      if (isLinks) navLinksBtn.classList.add('is-active');
-      else navLinksBtn.classList.remove('is-active');
+    var tabs = [
+      { id: 'links', btn: navLinksBtn, panel: viewLinks },
+      { id: 'bio', btn: navBioBtn, panel: viewBio },
+      { id: 'telemetry', btn: navTelemetryBtn, panel: viewTelemetry }
+    ];
+    for (var i = 0; i < tabs.length; i++) {
+      var item = tabs[i];
+      var active = item.id === tab;
+      if (item.btn) {
+        item.btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        item.btn.tabIndex = active ? 0 : -1;
+        if (active) item.btn.classList.add('is-active');
+        else item.btn.classList.remove('is-active');
+      }
+      if (item.panel) item.panel.hidden = !active;
     }
-    if (navBioBtn) {
-      navBioBtn.setAttribute('aria-selected', isLinks ? 'false' : 'true');
-      navBioBtn.tabIndex = isLinks ? -1 : 0;
-      if (!isLinks) navBioBtn.classList.add('is-active');
-      else navBioBtn.classList.remove('is-active');
-    }
-    if (viewLinks) viewLinks.hidden = !isLinks;
-    if (viewBio) viewBio.hidden = isLinks;
-    if (!isLinks) {
+    if (tab === 'bio') {
       fetchBioPages();
+    } else if (tab === 'telemetry') {
+      loadGlobalTelemetry();
     }
+  }
+
+  function renderBreakdownBars(items, labelKey, fillCls) {
+    if (!items || !items.length) {
+      return '<div style="font-size:0.82rem;color:var(--text-muted);padding:8px 0;">No data in this window yet.</div>';
+    }
+    var maxCount = Math.max.apply(null, items.map(function(x) { return Number(x.count || 0); })) || 1;
+    return '<div class="tel-list">' + items.map(function(it) {
+      var pct = Math.max(4, Math.round((Number(it.count || 0) / maxCount) * 100));
+      var lbl = String(it[labelKey] || 'Unknown');
+      return '<div class="tel-list-row">' +
+        '<div class="tel-list-meta">' +
+          '<span class="mono" style="color:var(--text);">' + escapeHtml(lbl) + '</span>' +
+          '<span class="mono" style="color:var(--text-muted);">' + Number(it.count || 0).toLocaleString() + '</span>' +
+        '</div>' +
+        '<div class="tel-track"><div class="tel-fill ' + (fillCls || '') + '" style="width:' + pct + '%;"></div></div>' +
+      '</div>';
+    }).join('') + '</div>';
+  }
+
+  function renderGlobalTelemetry(data) {
+    var summary = data.summary || {};
+    if (telemetryBackendBadge) telemetryBackendBadge.textContent = String(data.backend || 'kv').toUpperCase();
+    if (telKpiClicks) telKpiClicks.textContent = Number(summary.totalClicks || 0).toLocaleString();
+    if (telKpiGoals) telKpiGoals.textContent = Number(summary.totalGoals || 0).toLocaleString();
+    if (telKpiSlugs) telKpiSlugs.textContent = Number(summary.uniqueSlugs || 0).toLocaleString();
+    if (telKpiLatency) telKpiLatency.textContent = Number(summary.avgSentinelLatencyMs || 0) + 'ms';
+    if (telKpiHealthHint) {
+      var tot = Number(summary.totalChecks || 0);
+      telKpiHealthHint.textContent = tot ? (Number(summary.healthyChecks || 0) + '/' + tot + ' healthy') : 'No checks yet';
+    }
+    if (telRangeLabel) {
+      telRangeLabel.textContent = currentTelemetryRange === 'all' ? 'All time' : ('Last ' + currentTelemetryRange);
+    }
+    if (!telemetryContent) return;
+
+    var timeline = data.timeline || [];
+    var timelineMax = timeline.length
+      ? Math.max.apply(null, timeline.map(function(t) { return Number(t.count || 0); })) || 1
+      : 1;
+    var timelineHtml = timeline.length
+      ? '<div class="tel-timeline">' + timeline.map(function(b) {
+          var hPct = Math.max(8, Math.round((Number(b.count || 0) / timelineMax) * 100));
+          var shortLbl = currentTelemetryRange === '24h' ? String(b.bucket || '').slice(11, 16) : String(b.bucket || '').slice(5, 10);
+          return '<div class="tel-bar-col" title="' + escapeHtml(String(b.bucket || '') + ': ' + b.count + ' clicks') + '">' +
+            '<div class="tel-bar" style="height:' + hPct + '%;"></div>' +
+            '<span class="tel-bar-lbl">' + escapeHtml(shortLbl) + '</span>' +
+          '</div>';
+        }).join('') + '</div>'
+      : '<div style="padding:20px 0;text-align:center;color:var(--text-muted);font-size:0.84rem;">No click timeline events recorded for this time window.</div>';
+
+    var topSlugs = data.topSlugs || [];
+    var topSlugsHtml = topSlugs.length
+      ? '<div class="tel-list">' + topSlugs.map(function(s) {
+          return '<div class="tel-list-meta" style="padding:6px 0;border-bottom:1px solid var(--border-subtle);">' +
+            '<button type="button" class="tel-slug-btn" data-tel-slug="' + escapeHtml(s.slug) + '">/' + escapeHtml(s.slug) + '</button>' +
+            '<span class="mono" style="color:var(--text);">' + Number(s.count || 0).toLocaleString() + ' clicks</span>' +
+          '</div>';
+        }).join('') + '</div>'
+      : '<div style="font-size:0.82rem;color:var(--text-muted);padding:8px 0;">No link traffic recorded yet.</div>';
+
+    var sentinels = (data.sentinelLogs || []).slice(0, 8);
+    var sentinelHtml = sentinels.length
+      ? '<div class="tel-list">' + sentinels.map(function(st) {
+          var ok = Boolean(st.ok);
+          return '<div class="tel-list-meta" style="padding:6px 0;border-bottom:1px solid var(--border-subtle);">' +
+            '<span class="mono" style="color:var(--text);">/' + escapeHtml(st.slug || '') + '</span>' +
+            '<span style="display:flex;align-items:center;gap:8px;">' +
+              '<span class="status-pill ' + (ok ? 'active' : 'expired') + '">' + (ok ? 'HTTP ' + st.status : 'ERR ' + st.status) + '</span>' +
+              '<span class="mono" style="color:var(--text-muted);">' + Number(st.latency_ms || 0) + 'ms</span>' +
+            '</span>' +
+          '</div>';
+        }).join('') + '</div>'
+      : '<div style="font-size:0.82rem;color:var(--text-muted);padding:8px 0;">No Sentinel uptime checks logged yet.</div>';
+
+    telemetryContent.innerHTML =
+      '<section class="card tel-card">' +
+        '<div class="tel-section-head"><div><div class="tel-section-title">Click Traffic Timeline</div><div class="tel-section-sub">Click velocity grouped by bucket across ' + escapeHtml(currentTelemetryRange) + '</div></div></div>' +
+        timelineHtml +
+      '</section>' +
+      '<div class="tel-grid-2">' +
+        '<section class="card tel-card"><div class="tel-section-head"><div class="tel-section-title">Top Performing Links</div><span class="tel-section-sub">Click slug to inspect</span></div>' + topSlugsHtml + '</section>' +
+        '<section class="card tel-card"><div class="tel-section-head"><div class="tel-section-title">Top Countries</div><span class="tel-section-sub">Edge Geo-IP</span></div>' + renderBreakdownBars(data.countryBreakdown || [], 'country', 'blue') + '</section>' +
+      '</div>' +
+      '<div class="tel-grid-2">' +
+        '<section class="card tel-card"><div class="tel-section-head"><div class="tel-section-title">Conversion Goals</div><span class="tel-section-sub">/api/goals/track</span></div>' + renderBreakdownBars(data.goalTotals || [], 'goal', '') + '</section>' +
+        '<section class="card tel-card"><div class="tel-section-head"><div class="tel-section-title">Devices &amp; Sentinel Health</div><span class="tel-section-sub">Edge Uptime</span></div>' + renderBreakdownBars(data.deviceBreakdown || [], 'device', 'blue') + '<div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle);">' + sentinelHtml + '</div></section>' +
+      '</div>';
+
+    telemetryContent.querySelectorAll('[data-tel-slug]').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var s = btn.getAttribute('data-tel-slug');
+        if (s) {
+          lastTriggerEl = btn;
+          openInspectorModal(s, 'view');
+        }
+      });
+    });
+  }
+
+  async function loadGlobalTelemetry() {
+    if (!telemetryContent) return;
+    telemetryContent.innerHTML = '<div class="card tel-card" style="text-align:center;color:var(--text-muted);">Loading telemetry...</div>';
+    try {
+      var res = await api('/api/telemetry/d1?range=' + encodeURIComponent(currentTelemetryRange));
+      renderGlobalTelemetry(res);
+    } catch (err) {
+      telemetryContent.innerHTML = '<div class="card tel-card" style="color:var(--danger);">Failed to load telemetry: ' + escapeHtml(err.message || 'Unknown error') + '</div>';
+    }
+  }
+
+  if (telemetryRangePills) {
+    telemetryRangePills.addEventListener('click', function(e) {
+      var pill = e.target.closest('[data-range]');
+      if (!pill) return;
+      currentTelemetryRange = pill.getAttribute('data-range') || '24h';
+      telemetryRangePills.querySelectorAll('[data-range]').forEach(function(el) {
+        el.setAttribute('aria-checked', el === pill ? 'true' : 'false');
+      });
+      loadGlobalTelemetry();
+    });
+  }
+  if (refreshTelemetryBtn) {
+    refreshTelemetryBtn.addEventListener('click', loadGlobalTelemetry);
   }
 
   if (navLinksBtn && navBioBtn) {
@@ -3486,26 +3724,35 @@ export const DASHBOARD_APP_JS = `(function() {
       switchWorkspaceTab(tab);
       try {
         if (window.history && window.history.replaceState) {
-          window.history.replaceState(null, '', tab === 'bio' ? '#bio' : '#links');
+          window.history.replaceState(null, '', '#' + tab);
         }
       } catch (e) {}
     };
 
     navLinksBtn.addEventListener('click', function(e) { e.preventDefault(); onTabSelect('links'); });
     navBioBtn.addEventListener('click', function(e) { e.preventDefault(); onTabSelect('bio'); });
+    if (navTelemetryBtn) {
+      navTelemetryBtn.addEventListener('click', function(e) { e.preventDefault(); onTabSelect('telemetry'); });
+    }
 
-    [navLinksBtn, navBioBtn].forEach(function(btn, idx, arr) {
+    var tabButtons = [navLinksBtn, navBioBtn];
+    if (navTelemetryBtn) tabButtons.push(navTelemetryBtn);
+    tabButtons.forEach(function(btn, idx, arr) {
       btn.addEventListener('keydown', function(e) {
         if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
         e.preventDefault();
-        var nextBtn = arr[(idx + 1) % arr.length];
-        onTabSelect(nextBtn === navBioBtn ? 'bio' : 'links');
+        var dir = e.key === 'ArrowRight' ? 1 : -1;
+        var nextBtn = arr[(idx + dir + arr.length) % arr.length];
+        var nextTab = nextBtn === navBioBtn ? 'bio' : (nextBtn === navTelemetryBtn ? 'telemetry' : 'links');
+        onTabSelect(nextTab);
         nextBtn.focus();
       });
     });
 
     if (window.location.hash === '#bio') {
       setTimeout(function() { switchWorkspaceTab('bio'); }, 20);
+    } else if (window.location.hash === '#telemetry') {
+      setTimeout(function() { switchWorkspaceTab('telemetry'); }, 20);
     }
   }
 

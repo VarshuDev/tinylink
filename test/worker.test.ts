@@ -3694,4 +3694,54 @@ describe("TinyLink Worker", () => {
     expect(statsHtml).toContain("backdrop-filter: blur(24px)");
     expect(statsHtml).toContain("border-radius: 24px");
   });
+
+  it("returns v10.0 D1/KV aggregate breakdowns in /api/telemetry/d1 and renders Telemetry console view", async () => {
+    const env = makeEnv();
+    const { ctx } = makeCtx();
+    const headers = { Authorization: `Bearer ${env.ADMIN_TOKEN}`, "Content-Type": "application/json" };
+
+    // Populate KV click stream & link
+    await worker.fetch!(
+      makeRequest("/api/shorten", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ url: "https://example.com/tel-1", custom: "tel-one" }),
+      }),
+      env,
+      ctx
+    );
+    await worker.fetch!(
+      makeRequest("/tel-one", { headers: { "CF-IPCountry": "US", "User-Agent": "Mozilla/5.0 (iPhone)" } }),
+      env,
+      ctx
+    );
+
+    const telRes = await worker.fetch!(makeRequest("/api/telemetry/d1?range=7d", { headers }), env, ctx);
+    expect(telRes.status).toBe(200);
+    const telData = (await telRes.json()) as {
+      ok: boolean;
+      range: string;
+      summary: { totalClicks: number; uniqueSlugs: number };
+      topSlugs: Array<{ slug: string; count: number }>;
+      countryBreakdown: Array<{ country: string; count: number }>;
+      deviceBreakdown: Array<{ device: string; count: number }>;
+      timeline: Array<{ bucket: string; count: number }>;
+    };
+    expect(telData.ok).toBe(true);
+    expect(telData.range).toBe("7d");
+    expect(telData.summary.totalClicks).toBeGreaterThanOrEqual(1);
+    expect(telData.summary.uniqueSlugs).toBeGreaterThanOrEqual(1);
+    expect(telData.topSlugs[0].slug).toBe("tel-one");
+    expect(telData.countryBreakdown.some((c) => c.country === "US")).toBe(true);
+    expect(telData.timeline.length).toBeGreaterThanOrEqual(1);
+
+    const dashHtml = await (await worker.fetch!(makeRequest("/"), env, ctx)).text();
+    expect(dashHtml).toContain('id="navTelemetryBtn"');
+    expect(dashHtml).toContain('id="viewTelemetry"');
+    expect(dashHtml).toContain('id="telemetryRangePills"');
+
+    const appJs = await (await worker.fetch!(makeRequest("/assets/app.js"), env, ctx)).text();
+    expect(() => new Function(appJs)).not.toThrow();
+    expect(appJs).toContain("loadGlobalTelemetry");
+  });
 });

@@ -1,0 +1,59 @@
+{
+  "project": "TinyLink",
+  "branchName": "main",
+  "description": "TinyLink v9.0 & RequestBin Theme Pro: D1 Telemetry Retention Pruner, Glassmorphic Public Templates, and RequestBin Light/Dark iOS Toggle",
+  "userStories": [
+    {
+      "id": "US-030",
+      "title": "D1 Telemetry Retention Pruner & /api/maintenance/prune",
+      "description": "As a platform operator, I want old D1 telemetry and audit logs pruned automatically via cron or /api/maintenance/prune so database storage stays bounded.",
+      "acceptanceCriteria": [
+        "pruneOldTelemetry trims old click_events, audit_logs, webhook_deliveries, and sentinel_logs rows in D1",
+        "scheduled() triggers pruneOldTelemetry alongside runSentinelScan",
+        "POST /api/maintenance/prune requires admin auth and returns deleted counts per table",
+        "Typecheck and tests pass"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-031",
+      "title": "Glassmorphic Public Pages & Status/Stats Templates",
+      "description": "As an end-user landing on a public stats or status page, I want consistent frosted iOS glassmorphic surfaces matching the main console.",
+      "acceptanceCriteria": [
+        "renderStatusPage and renderPublicStatsPage use frosted backdrop blur, 22-24px squircle cards, and specular borders",
+        "Typecheck and tests pass"
+      ],
+      "priority": 2,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-032",
+      "title": "RequestBin iOS Light & Dark Glassmorphic Theme Toggle",
+      "description": "As a RequestBin user, I want to switch cleanly between iOS Dark Glass and Light Porcelain Glass with persistent state and WCAG 100 accessibility.",
+      "acceptanceCriteria": [
+        "webhook-tester/src/ui.ts defines data-theme='light' and data-theme='dark' CSS tokens with backdrop blur",
+        "Topbar includes accessible #themeToggleBtn with >= 44px touch target persisting choice to localStorage",
+        "new Function(APP_JS) passes and Lighthouse Accessibility remains 100"
+      ],
+      "priority": 3,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-033",
+      "title": "Production Deploys, Live Verification, Commit & Briefing",
+      "description": "As a release owner, I want all apps deployed, verified live via smoke and Chrome DevTools MCP, committed cleanly, and summarized.",
+      "acceptanceCriteria": [
+        "Deploy TinyLink Worker, TinyLink Pages, and Webhook Tester Worker",
+        "Verify live smoke checks and Chrome DevTools MCP audits",
+        "Commit cleanly on main and produce v9.0 briefing"
+      ],
+      "priority": 4,
+      "passes": true,
+      "notes": ""
+    }
+  ]
+}
