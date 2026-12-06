@@ -18,6 +18,8 @@ export interface CtaOverlayPageOptions {
   slug: string;
   targetUrl: string;
   config: CtaOverlayConfig;
+  frameBlocked?: boolean;
+  frameReason?: string;
 }
 
 export interface DeepLinkBridgeOptions {
@@ -737,6 +739,26 @@ export function renderCtaOverlayHtml(opts: CtaOverlayPageOptions): string {
     : `<div class="cta-avatar-fallback">TL</div>`;
   const positionClass = opts.config.position === "top" ? "cta-pos-top" : "cta-pos-bottom";
   const themeClass = `cta-theme-${opts.config.theme || "dark"}`;
+  let targetHost = opts.targetUrl;
+  try {
+    targetHost = new URL(opts.targetUrl).hostname;
+  } catch {}
+  const targetHostEsc = escapeHtml(targetHost);
+  const frameReasonEsc = escapeHtml(opts.frameReason || `${targetHost} disables third-party iframe embedding`);
+
+  const centerStageHtml = opts.frameBlocked
+    ? `<main class="cta-blocked-stage">
+    <section class="cta-blocked-card">
+      <div class="cta-host-pill">${targetHostEsc}</div>
+      <h1 class="cta-blocked-title">External Site Opens Directly</h1>
+      <p class="cta-blocked-desc">${frameReasonEsc}, so embedded previewing is unavailable in-frame. Review the spotlight below or open ${targetHostEsc} directly.</p>
+      <div class="cta-blocked-actions">
+        <a href="${targetUrlEsc}" class="cta-continue-btn" target="_top" rel="noopener noreferrer">Continue to ${targetHostEsc} &rarr;</a>
+        <a href="${buttonUrlEsc}" target="_blank" rel="noopener noreferrer" class="cta-secondary-btn">${buttonTextEsc}</a>
+      </div>
+    </section>
+  </main>`
+    : `<iframe src="${targetUrlEsc}" class="cta-iframe" title="Content Frame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>`;
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -751,14 +773,93 @@ export function renderCtaOverlayHtml(opts: CtaOverlayPageOptions): string {
       width: 100%;
       height: 100%;
       overflow: hidden;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #090D16;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      background-color: #070B14;
+      background-image: radial-gradient(1000px 560px at 14% -8%, rgba(10, 132, 255, 0.2), transparent 60%), radial-gradient(840px 480px at 88% 0%, rgba(48, 209, 88, 0.14), transparent 56%);
+      color: #F8FAFC;
     }
     .cta-iframe {
       width: 100%;
       height: 100%;
       border: none;
       display: block;
+      background: #070B14;
+    }
+    .cta-blocked-stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 20px 104px;
+    }
+    .cta-blocked-card {
+      width: 100%;
+      max-width: 500px;
+      padding: 32px 28px;
+      border-radius: 24px;
+      background: rgba(17, 24, 39, 0.72);
+      backdrop-filter: blur(24px) saturate(185%);
+      -webkit-backdrop-filter: blur(24px) saturate(185%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 24px 54px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+      text-align: center;
+    }
+    .cta-host-pill {
+      display: inline-block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      color: #38BDF8;
+      margin-bottom: 14px;
+    }
+    .cta-blocked-title {
+      font-size: 1.4rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 10px;
+    }
+    .cta-blocked-desc {
+      font-size: 0.92rem;
+      color: #A3B3C6;
+      line-height: 1.55;
+      margin-bottom: 22px;
+    }
+    .cta-blocked-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .cta-continue-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 46px;
+      padding: 0 20px;
+      border-radius: 14px;
+      background: #30D158;
+      color: #04240E;
+      font-weight: 700;
+      font-size: 0.94rem;
+      text-decoration: none;
+      box-shadow: 0 8px 22px rgba(48, 209, 88, 0.28);
+    }
+    .cta-secondary-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 0 18px;
+      border-radius: 14px;
+      background: rgba(30, 41, 59, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #F8FAFC;
+      font-weight: 600;
+      font-size: 0.88rem;
+      text-decoration: none;
     }
     .cta-bar {
       position: fixed;
@@ -770,10 +871,11 @@ export function renderCtaOverlayHtml(opts: CtaOverlayPageOptions): string {
       justify-content: space-between;
       gap: 14px;
       padding: 12px 18px;
-      border-radius: 14px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-      backdrop-filter: blur(12px);
-      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+      border-radius: 20px;
+      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(24px) saturate(185%);
+      -webkit-backdrop-filter: blur(24px) saturate(185%);
+      transition: transform 0.25s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.2s ease;
     }
     .cta-pos-bottom { bottom: 16px; }
     .cta-pos-top { top: 16px; }
@@ -905,7 +1007,7 @@ export function renderCtaOverlayHtml(opts: CtaOverlayPageOptions): string {
   </style>
 </head>
 <body>
-  <iframe src="${targetUrlEsc}" class="cta-iframe" title="Content Frame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>
+  ${centerStageHtml}
   <script id="ctaOverlayConfig" type="application/json">${JSON.stringify(opts.config)}</script>
   <aside class="cta-bar ${positionClass} ${themeClass}" id="ctaOverlayBar" role="complementary" aria-label="Call to Action Banner">
     <div class="cta-left">

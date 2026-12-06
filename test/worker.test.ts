@@ -2718,6 +2718,44 @@ describe("TinyLink Worker", () => {
     const unlockHtml = await unlockRes.text();
     expect(unlockHtml).toContain('id="ctaOverlayConfig"');
     expect(unlockHtml).toContain("Exclusive VIP preview");
+
+    // 5. Target blocking framing via X-Frame-Options renders Glassmorphic fallback card instead of broken iframe
+    const blockedRes = await worker.fetch!(
+      makeRequest("/api/shorten", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          url: "https://blocked-video.org/watch",
+          custom: "cta-blocked",
+          ctaOverlay: {
+            enabled: true,
+            bannerText: "Watch & Subscribe",
+            buttonText: "Subscribe",
+            buttonUrl: "https://subscribe.example.com",
+          },
+        }),
+      }),
+      env,
+      ctx
+    );
+    expect(blockedRes.status).toBe(200);
+
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response(null, {
+        status: 200,
+        headers: { "X-Frame-Options": "SAMEORIGIN" },
+      })) as typeof fetch;
+    try {
+      const fbRes = await worker.fetch!(makeRequest("/cta-blocked"), env, ctx);
+      expect(fbRes.status).toBe(200);
+      const fbHtml = await fbRes.text();
+      expect(fbHtml).toContain("External Site Opens Directly");
+      expect(fbHtml).toContain("Continue to blocked-video.org");
+      expect(fbHtml).not.toContain("<iframe");
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 
   it("US-011: AI edge intelligence & threat shield studio", async () => {

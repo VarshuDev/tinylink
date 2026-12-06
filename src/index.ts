@@ -3143,21 +3143,7 @@ async function handleRedirect(
       }
     }
     if (data.ctaOverlay?.enabled) {
-      return new Response(
-        renderCtaOverlayHtml({
-          slug,
-          targetUrl,
-          config: data.ctaOverlay,
-        }),
-        {
-          status: 200,
-          headers: {
-            "Content-Type": "text/html; charset=utf-8",
-            "Cache-Control": "no-store",
-            "Content-Security-Policy": CTA_OVERLAY_CSP,
-          },
-        }
-      );
+      return renderCtaOverlayResponse(slug, targetUrl, data.ctaOverlay, req.url);
     }
     if (data.pixelBridge && data.pixels && hasAnyPixel(data.pixels)) {
       return new Response(
@@ -3283,21 +3269,7 @@ async function handleRedirect(
   }
 
   if (data.ctaOverlay?.enabled) {
-    return new Response(
-      renderCtaOverlayHtml({
-        slug,
-        targetUrl,
-        config: data.ctaOverlay,
-      }),
-      {
-        status: 200,
-        headers: {
-          "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": "no-store",
-          "Content-Security-Policy": CTA_OVERLAY_CSP,
-        },
-      }
-    );
+    return renderCtaOverlayResponse(slug, targetUrl, data.ctaOverlay, req.url);
   }
 
   if (data.pixelBridge && data.pixels && hasAnyPixel(data.pixels)) {
@@ -3319,6 +3291,99 @@ async function handleRedirect(
   }
 
   return safeRedirect(targetUrl, 302, undefined, timingHeaders);
+}
+
+async function probeFrameableTarget(
+  targetUrl: string,
+  reqUrl: string
+): Promise<{ frameBlocked: boolean; reason?: string }> {
+  const checked = validateExternalUrl(targetUrl, reqUrl);
+  if (checked.error || !checked.url) return { frameBlocked: false };
+
+  let host = "";
+  try {
+    host = new URL(checked.url).hostname.toLowerCase();
+  } catch {
+    return { frameBlocked: false };
+  }
+  if (
+    host === "example.com" ||
+    host.endsWith(".example.com") ||
+    host.endsWith(".example.org") ||
+    host.endsWith(".example.net")
+  ) {
+    return { frameBlocked: false };
+  }
+
+  const inspectHeaders = (headers: Headers): { frameBlocked: boolean; reason?: string } => {
+    const xfo = (headers.get("x-frame-options") || "").trim().toUpperCase();
+    if (xfo.includes("DENY") || xfo.includes("SAMEORIGIN")) {
+      return { frameBlocked: true, reason: `${host} sets X-Frame-Options: ${xfo}` };
+    }
+    const csp = headers.get("content-security-policy") || "";
+    const faMatch = csp.match(/frame-ancestors\s+([^;]+)/i);
+    if (faMatch) {
+      const directive = faMatch[1].trim().toLowerCase();
+      if (!directive.includes("*")) {
+        const reqOrigin = new URL(reqUrl).origin.toLowerCase();
+        if (!directive.includes(reqOrigin)) {
+          return { frameBlocked: true, reason: `${host} sets CSP frame-ancestors policy` };
+        }
+      }
+    }
+    return { frameBlocked: false };
+  };
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 1200);
+  try {
+    let res = await fetch(checked.url, {
+      method: "HEAD",
+      redirect: "follow",
+      signal: controller.signal,
+    });
+    if (res.status === 405 || res.status === 501) {
+      res = await fetch(checked.url, {
+        method: "GET",
+        redirect: "follow",
+        signal: controller.signal,
+      });
+      try {
+        await res.body?.cancel();
+      } catch {}
+    }
+    return inspectHeaders(res.headers);
+  } catch {
+    return { frameBlocked: false };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function renderCtaOverlayResponse(
+  slug: string,
+  targetUrl: string,
+  config: NonNullable<URLData["ctaOverlay"]>,
+  reqUrl: string
+): Promise<Response> {
+  const probe = await probeFrameableTarget(targetUrl, reqUrl);
+  return new Response(
+    renderCtaOverlayHtml({
+      slug,
+      targetUrl,
+      config,
+      frameBlocked: probe.frameBlocked,
+      frameReason: probe.reason,
+    }),
+    {
+      status: 200,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": CTA_OVERLAY_CSP,
+      },
+    }
+  );
 }
 
 async function handlePublicStats(slug: string, req: Request, env: Env): Promise<Response> {
