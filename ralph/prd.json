@@ -1,41 +1,40 @@
 {
   "project": "TinyLink",
   "branchName": "main",
-  "description": "TinyLink v10.0: Global D1 Telemetry & Goals Console View (24h/7d/30d/All)",
+  "description": "TinyLink v11.0: Webhook Auto-Retry & Replay + One-Click Link Cloning & Redirect Hop Tracer",
   "userStories": [
     {
-      "id": "US-034",
-      "title": "/api/telemetry/d1 SQL Aggregates & KV Fallback Summaries",
-      "description": "As an operator, I want /api/telemetry/d1 to return totalClicks, totalGoals, topSlugs, countryBreakdown, deviceBreakdown, and timeline buckets across D1 and KV.",
+      "id": "US-037",
+      "title": "Webhook Auto-Retry & One-Click Delivery Replay",
+      "description": "As an engineer, I want transient webhook failures retried automatically and a one-click Replay button per delivery in the Webhooks modal.",
       "acceptanceCriteria": [
-        "handleTelemetryD1 returns summary, topSlugs, countryBreakdown, deviceBreakdown, and timeline in D1 and KV modes",
-        "Supports range=24h|7d|30d|all consistently",
-        "Typecheck and tests pass"
+        "webhook_deliveries schema stores payload TEXT",
+        "dispatchWebhookEvent retries once after 300ms on 5xx/network error",
+        "POST /api/webhooks/deliveries/:id/replay replays delivery and logs receipt",
+        "Webhooks modal displays Replay button per delivery row"
       ],
       "priority": 1,
       "passes": true,
       "notes": ""
     },
     {
-      "id": "US-035",
-      "title": "Glassmorphic Telemetry Console Tab (24h/7d/30d/All)",
-      "description": "As a growth lead, I want a dedicated Telemetry tab in the console with time-window pills, top links, geo/device bars, conversion goals, and Sentinel uptime latency.",
+      "id": "US-038",
+      "title": "Clone Link & SSRF-Safe Redirect Hop Tracer",
+      "description": "As an operator, I want to clone any existing link into the Shorten Studio and trace upstream HTTP redirect hops & frameability from Inspector.",
       "acceptanceCriteria": [
-        "workspace-nav includes #navTelemetryBtn with full ARIA tablist + arrow-key support",
-        "#viewTelemetry renders glassmorphic KPI cards, timeline chart, top links, geo/device breakdowns, goals, and Sentinel health",
-        "new Function(DASHBOARD_APP_JS) passes and UI meets >= 44px touch targets"
+        "POST /api/links/:slug/probe traces up to 5 manual hops with SSRF protection",
+        "Inspector provides Clone Link button prefilling Shorten Studio and Trace Hops diagnostics panel"
       ],
       "priority": 2,
       "passes": true,
       "notes": ""
     },
     {
-      "id": "US-036",
-      "title": "Deployments, Smoke & Chrome DevTools Verification, Commit & Briefing",
-      "description": "As a release owner, I want TinyLink Worker & Pages deployed, verified live, committed cleanly on main, and summarized.",
+      "id": "US-039",
+      "title": "Tests, D1 Migration, Deployments, Chrome Verification & Commit",
+      "description": "As a release owner, I want full tests, D1 migration, Worker+Pages deploy, live smoke/Chrome verification, and clean commit.",
       "acceptanceCriteria": [
-        "Run check, test, build:pages, deploy, deploy:pages, smoke, and Chrome DevTools audit",
-        "Commit cleanly on main and produce v10.0 briefing"
+        "Vitest suite and tsc pass, remote D1 migrated, Worker + Pages deployed, smoke + DevTools verified, and committed cleanly"
       ],
       "priority": 3,
       "passes": true,

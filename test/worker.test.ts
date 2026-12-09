@@ -3782,4 +3782,216 @@ describe("TinyLink Worker", () => {
     expect(() => new Function(appJs)).not.toThrow();
     expect(appJs).toContain("loadGlobalTelemetry");
   });
+
+  it("auto-retries failed 5xx webhook deliveries and replays stored payloads via /api/webhooks/deliveries/:id/replay", async () => {
+    const env = makeEnv();
+    const { ctx, flush } = makeCtx();
+    const headers = { "Content-Type": "application/json", "X-Auth-Token": "test-secret-token" };
+
+    let webhookCalls = 0;
+    let shouldSucceed = false;
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+        const urlStr = typeof input === "string" ? input : (input as Request).url;
+        if (urlStr.includes("hooks.example.com/v11")) {
+          webhookCalls++;
+          if (shouldSucceed) {
+            return new Response("Accepted", { status: 200 });
+          }
+          return new Response("Bad Gateway", { status: 502 });
+        }
+        return originalFetch(input, init);
+      };
+
+      // Configure webhook URL
+      const cfgRes = await worker.fetch!(
+        makeRequest("/api/settings/webhooks", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            enabled: true,
+            url: "https://hooks.example.com/v11",
+            secret: "v11-secret",
+            events: { onClicked: true, onLimitReached: true, onExpired: true },
+          }),
+        }),
+        env,
+        ctx
+      );
+      expect(cfgRes.status).toBe(200);
+
+      // Create link and fire link.clicked event while receiver returns 502 -> auto-retries 1x (total 2 calls)
+      const createRes = await worker.fetch!(
+        makeRequest("/api/shorten", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ url: "https://example.com/v11-hook", custom: "v11-hook" }),
+        }),
+        env,
+        ctx
+      );
+      expect(createRes.status).toBe(200);
+
+      const clickRes = await worker.fetch!(
+        makeRequest("/v11-hook", { headers: { "User-Agent": "Mozilla/5.0", "CF-IPCountry": "US" } }),
+        env,
+        ctx
+      );
+      expect(clickRes.status).toBe(302);
+      await flush();
+
+      expect(webhookCalls).toBe(2);
+
+      // Inspect delivery log
+      const logRes = await worker.fetch!(makeRequest("/api/webhooks/deliveries", { headers }), env, ctx);
+      expect(logRes.status).toBe(200);
+      const logData = (await logRes.json()) as {
+        deliveries: Array<{ id: string; ok: boolean; status: number; slug: string; hasPayload?: boolean; attempts?: number }>;
+      };
+      expect(logData.deliveries.length).toBeGreaterThanOrEqual(1);
+      const failedEntry = logData.deliveries[0];
+      expect(failedEntry.ok).toBe(false);
+      expect(failedEntry.status).toBe(502);
+      expect(failedEntry.slug).toBe("v11-hook");
+      expect(failedEntry.hasPayload).toBe(true);
+      expect(failedEntry.attempts).toBe(2);
+
+      // Receiver recovers; replay manually via POST /api/webhooks/deliveries/:id/replay
+      shouldSucceed = true;
+      const replayRes = await worker.fetch!(
+        makeRequest(`/api/webhooks/deliveries/${encodeURIComponent(failedEntry.id)}/replay`, {
+          method: "POST",
+          headers,
+        }),
+        env,
+        ctx
+      );
+      expect(replayRes.status).toBe(200);
+      const replayData = (await replayRes.json()) as {
+        ok: boolean;
+        status: number;
+        replayedFrom: string;
+        deliveryId: string;
+      };
+      expect(replayData.ok).toBe(true);
+      expect(replayData.status).toBe(200);
+      expect(replayData.replayedFrom).toBe(failedEntry.id);
+
+      const logAfterRes = await worker.fetch!(makeRequest("/api/webhooks/deliveries", { headers }), env, ctx);
+      const logAfter = (await logAfterRes.json()) as {
+        deliveries: Array<{ ok: boolean; status: number; slug: string }>;
+      };
+      expect(logAfter.deliveries[0].ok).toBe(true);
+      expect(logAfter.deliveries[0].status).toBe(200);
+      expect(logAfter.deliveries[0].slug).toBe("v11-hook");
+
+      // Missing delivery returns 404
+      const missingReplay = await worker.fetch!(
+        makeRequest("/api/webhooks/deliveries/does-not-exist/replay", { method: "POST", headers }),
+        env,
+        ctx
+      );
+      expect(missingReplay.status).toBe(404);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("traces multi-hop redirects safely via POST /api/links/:slug/probe, detects frame restrictions, and blocks SSRF hops", async () => {
+    const env = makeEnv();
+    const { ctx } = makeCtx();
+    const headers = { "Content-Type": "application/json", "X-Auth-Token": "test-secret-token" };
+
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+        const urlStr = typeof input === "string" ? input : (input as Request).url;
+        if (urlStr === "https://trace.example.com/start") {
+          return new Response(null, {
+            status: 302,
+            headers: { Location: "https://trace.example.com/final" },
+          });
+        }
+        if (urlStr === "https://trace.example.com/final") {
+          return new Response("OK", {
+            status: 200,
+            headers: { "X-Frame-Options": "DENY" },
+          });
+        }
+        if (urlStr === "https://trace.example.com/ssrf-hop") {
+          return new Response(null, {
+            status: 302,
+            headers: { Location: "http://127.0.0.1/internal" },
+          });
+        }
+        return originalFetch(input, init);
+      };
+
+      await worker.fetch!(
+        makeRequest("/api/shorten", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ url: "https://trace.example.com/start", custom: "probe-ok" }),
+        }),
+        env,
+        ctx
+      );
+
+      const probeRes = await worker.fetch!(
+        makeRequest("/api/links/probe-ok/probe", { method: "POST", headers }),
+        env,
+        ctx
+      );
+      expect(probeRes.status).toBe(200);
+      const probeData = (await probeRes.json()) as {
+        ok: boolean;
+        slug: string;
+        hops: Array<{ hop: number; url: string; status: number }>;
+        finalUrl: string;
+        frameBlocked: boolean;
+        xFrameOptions: string | null;
+      };
+      expect(probeData.ok).toBe(true);
+      expect(probeData.hops.length).toBe(2);
+      expect(probeData.hops[0].status).toBe(302);
+      expect(probeData.hops[1].status).toBe(200);
+      expect(probeData.finalUrl).toBe("https://trace.example.com/final");
+      expect(probeData.frameBlocked).toBe(true);
+      expect(probeData.xFrameOptions).toBe("DENY");
+
+      // SSRF redirect hop should be blocked at hop 2 without fetching 127.0.0.1
+      await worker.fetch!(
+        makeRequest("/api/shorten", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ url: "https://trace.example.com/ssrf-hop", custom: "probe-ssrf" }),
+        }),
+        env,
+        ctx
+      );
+      const ssrfRes = await worker.fetch!(
+        makeRequest("/api/links/probe-ssrf/probe", { method: "POST", headers }),
+        env,
+        ctx
+      );
+      expect(ssrfRes.status).toBe(200);
+      const ssrfData = (await ssrfRes.json()) as {
+        hops: Array<{ hop: number; url: string; status: number }>;
+      };
+      expect(ssrfData.hops.length).toBe(2);
+      expect(ssrfData.hops[1].url).toBe("http://127.0.0.1/internal");
+      expect(ssrfData.hops[1].status).toBe(400);
+
+      // UI bundle check: replay, clone link, and hop tracer controls are present & valid JS
+      const appJs = await (await worker.fetch!(makeRequest("/assets/app.js"), env, ctx)).text();
+      expect(() => new Function(appJs)).not.toThrow();
+      expect(appJs).toContain("webhook-replay-btn");
+      expect(appJs).toContain("modalCloneLinkBtn");
+      expect(appJs).toContain("modalTraceHopsBtn");
+      expect(appJs).toContain("cloneLinkToStudio");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

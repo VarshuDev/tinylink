@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS webhook_deliveries (
   status INTEGER NOT NULL,
   latency_ms INTEGER NOT NULL,
   error TEXT,
+  payload TEXT,
   ts TEXT NOT NULL
 );
 

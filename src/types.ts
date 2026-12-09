@@ -492,6 +492,8 @@ export interface WebhookDeliveryRecord {
   status: number;
   latencyMs: number;
   error?: string | null;
+  payload?: string | null;
+  attempts?: number;
   ts: string;
 }
 

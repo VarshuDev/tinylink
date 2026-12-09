@@ -1,0 +1,45 @@
+{
+  "project": "TinyLink",
+  "branchName": "main",
+  "description": "TinyLink v10.0: Global D1 Telemetry & Goals Console View (24h/7d/30d/All)",
+  "userStories": [
+    {
+      "id": "US-034",
+      "title": "/api/telemetry/d1 SQL Aggregates & KV Fallback Summaries",
+      "description": "As an operator, I want /api/telemetry/d1 to return totalClicks, totalGoals, topSlugs, countryBreakdown, deviceBreakdown, and timeline buckets across D1 and KV.",
+      "acceptanceCriteria": [
+        "handleTelemetryD1 returns summary, topSlugs, countryBreakdown, deviceBreakdown, and timeline in D1 and KV modes",
+        "Supports range=24h|7d|30d|all consistently",
+        "Typecheck and tests pass"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-035",
+      "title": "Glassmorphic Telemetry Console Tab (24h/7d/30d/All)",
+      "description": "As a growth lead, I want a dedicated Telemetry tab in the console with time-window pills, top links, geo/device bars, conversion goals, and Sentinel uptime latency.",
+      "acceptanceCriteria": [
+        "workspace-nav includes #navTelemetryBtn with full ARIA tablist + arrow-key support",
+        "#viewTelemetry renders glassmorphic KPI cards, timeline chart, top links, geo/device breakdowns, goals, and Sentinel health",
+        "new Function(DASHBOARD_APP_JS) passes and UI meets >= 44px touch targets"
+      ],
+      "priority": 2,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-036",
+      "title": "Deployments, Smoke & Chrome DevTools Verification, Commit & Briefing",
+      "description": "As a release owner, I want TinyLink Worker & Pages deployed, verified live, committed cleanly on main, and summarized.",
+      "acceptanceCriteria": [
+        "Run check, test, build:pages, deploy, deploy:pages, smoke, and Chrome DevTools audit",
+        "Commit cleanly on main and produce v10.0 briefing"
+      ],
+      "priority": 3,
+      "passes": true,
+      "notes": ""
+    }
+  ]
+}

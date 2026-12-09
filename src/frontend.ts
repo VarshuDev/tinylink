@@ -6500,17 +6500,45 @@ export const DASHBOARD_APP_JS = `(function() {
         var dHtml = '';
         for (var i = 0; i < list.length; i++) {
           var item = list[i];
+          var attemptsBadge = item.attempts && item.attempts > 1
+            ? ' <span style="font-size:0.72rem;color:var(--text-muted);">(' + escapeHtml(String(item.attempts)) + ' attempts)</span>'
+            : '';
+          var replayDisabled = item.hasPayload === false ? ' disabled title="No saved payload for this delivery"' : ' title="Replay this webhook delivery"';
           dHtml +=
             '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-bottom:1px solid var(--border-subtle);">' +
-              '<div>' +
+              '<div style="min-width:0;flex:1;">' +
                 '<strong style="color:' + (item.ok ? 'var(--accent)' : 'var(--danger)') + ';">HTTP ' + escapeHtml(String(item.status)) + '</strong> ' +
                 '<span style="font-family:var(--font-mono);color:var(--text);">' + escapeHtml(item.event || '') + '</span> ' +
                 '<span style="color:var(--text-muted);">/' + escapeHtml(item.slug || '') + '</span>' +
+                attemptsBadge +
               '</div>' +
-              '<span style="font-family:var(--font-mono);color:var(--text-muted);white-space:nowrap;">' + escapeHtml(String(item.latencyMs || 0)) + 'ms</span>' +
+              '<div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">' +
+                '<span style="font-family:var(--font-mono);color:var(--text-muted);white-space:nowrap;">' + escapeHtml(String(item.latencyMs || 0)) + 'ms</span>' +
+                '<button type="button" class="btn btn-secondary btn-sm webhook-replay-btn" data-delivery-id="' + escapeHtml(item.id || '') + '"' + replayDisabled + ' style="min-height:36px;padding:0 10px;">Retry</button>' +
+              '</div>' +
             '</div>';
         }
         webhookDeliveriesWrap.innerHTML = dHtml;
+        var replayBtns = webhookDeliveriesWrap.querySelectorAll('.webhook-replay-btn');
+        for (var rbi = 0; rbi < replayBtns.length; rbi++) {
+          replayBtns[rbi].addEventListener('click', async function() {
+            var btn = this;
+            var deliveryId = btn.getAttribute('data-delivery-id');
+            if (!deliveryId) return;
+            btn.disabled = true;
+            btn.textContent = 'Retrying…';
+            try {
+              var replayRes = await api('/api/webhooks/deliveries/' + encodeURIComponent(deliveryId) + '/replay', { method: 'POST' });
+              var dInfo = replayRes.delivery || replayRes || {};
+              showToast('Webhook replay: HTTP ' + (dInfo.status || 0), dInfo.ok ? 'success' : 'warning');
+              await loadWebhookDeliveries();
+            } catch (rErr) {
+              showToast('Webhook replay failed: ' + rErr.message, 'error');
+              btn.disabled = false;
+              btn.textContent = 'Retry';
+            }
+          });
+        }
       } catch (e) {
         webhookDeliveriesWrap.innerHTML = '<div style="padding:12px;text-align:center;color:var(--text-muted);">Could not load delivery log.</div>';
       }
@@ -6632,6 +6660,95 @@ export const DASHBOARD_APP_JS = `(function() {
   });
 
   // ── Open Link Inspector Modal ──
+  function cloneLinkToStudio(data) {
+    closeModalElement();
+    if (typeof switchWorkspaceTab === 'function') switchWorkspaceTab('links');
+
+    if (urlInput) urlInput.value = data.originalUrl || '';
+    if (customSlugInput) customSlugInput.value = '';
+    if (labelInput) labelInput.value = data.label ? (data.label + ' (Copy)') : '';
+    if (tagsInput) tagsInput.value = Array.isArray(data.tags) ? data.tags.join(', ') : '';
+    if (workspaceInput) workspaceInput.value = data.workspace || '';
+    var campIn = document.getElementById('campaignInput');
+    if (campIn) campIn.value = data.campaign || '';
+    if (fallbackUrlInput) fallbackUrlInput.value = data.fallbackUrl || '';
+    if (autoFailoverCheck) autoFailoverCheck.checked = !!data.autoFailover;
+    if (deepLinkCheck) deepLinkCheck.checked = !!data.deepLink;
+    if (publicStatsCheck) publicStatsCheck.checked = !!data.publicStats;
+    if (ogTitleInput) ogTitleInput.value = data.ogTitle || '';
+    if (ogDescInput) ogDescInput.value = data.ogDescription || '';
+    if (routeIosInput) routeIosInput.value = (data.deviceRoutes && data.deviceRoutes.ios) || '';
+    if (routeAndroidInput) routeAndroidInput.value = (data.deviceRoutes && data.deviceRoutes.android) || '';
+
+    if (geoRoutesContainer) {
+      geoRoutesContainer.innerHTML = '';
+      var gObj = data.geoRoutes || {};
+      var gKeys = Object.keys(gObj);
+      for (var gi = 0; gi < gKeys.length; gi++) {
+        addGeoRow(geoRoutesContainer, gKeys[gi], gObj[gKeys[gi]]);
+      }
+    }
+    if (splitsContainer) {
+      splitsContainer.innerHTML = '';
+      var spList = Array.isArray(data.splits) ? data.splits : [];
+      for (var si = 0; si < spList.length; si++) {
+        addSplitRow(splitsContainer, spList[si].url || '', spList[si].weight || 50, spList[si].label || '');
+      }
+      updateSplitsTotal();
+    }
+    if (timeRoutesContainer) {
+      timeRoutesContainer.innerHTML = '';
+      var trList = Array.isArray(data.timeRoutes) ? data.timeRoutes : [];
+      for (var ti = 0; ti < trList.length; ti++) {
+        addTimeRouteRow(timeRoutesContainer, trList[ti]);
+      }
+    }
+
+    var pix = data.pixels || {};
+    if (pixelMetaInput) pixelMetaInput.value = pix.meta || '';
+    if (pixelGa4Input) pixelGa4Input.value = pix.google || '';
+    if (pixelTiktokInput) pixelTiktokInput.value = pix.tiktok || '';
+    if (pixelLinkedinInput) pixelLinkedinInput.value = pix.linkedin || '';
+    if (pixelTwitterInput) pixelTwitterInput.value = pix.twitter || '';
+    if (pixelBridgeCheck) pixelBridgeCheck.checked = !!data.pixelBridge;
+
+    var cta = data.ctaOverlay || null;
+    if (ctaOverlayCheck) ctaOverlayCheck.checked = !!(cta && cta.enabled);
+    if (ctaMessageInput) ctaMessageInput.value = (cta && (cta.bannerText || cta.message)) || '';
+    if (ctaButtonTextInput) ctaButtonTextInput.value = (cta && cta.buttonText) || '';
+    if (ctaButtonUrlInput) ctaButtonUrlInput.value = (cta && cta.buttonUrl) || '';
+    if (ctaAvatarUrlInput) ctaAvatarUrlInput.value = (cta && cta.avatarUrl) || '';
+    if (ctaColorInput && cta && cta.color) ctaColorInput.value = cta.color;
+
+    var hasAdvanced = !!(
+      (labelInput && labelInput.value) ||
+      (tagsInput && tagsInput.value) ||
+      (workspaceInput && workspaceInput.value) ||
+      (campIn && campIn.value) ||
+      (fallbackUrlInput && fallbackUrlInput.value) ||
+      (data.deviceRoutes && (data.deviceRoutes.ios || data.deviceRoutes.android)) ||
+      (data.geoRoutes && Object.keys(data.geoRoutes).length) ||
+      (data.splits && data.splits.length) ||
+      (data.timeRoutes && data.timeRoutes.length) ||
+      (data.pixels && Object.keys(data.pixels).length) ||
+      (cta && cta.enabled)
+    );
+    if (hasAdvanced && advancedPanel && advancedPanel.hidden) {
+      advancedPanel.hidden = false;
+      if (advancedToggleBtn) advancedToggleBtn.setAttribute('aria-expanded', 'true');
+    }
+
+    updateAdvCount();
+    updateStudioPreview();
+    checkDuplicateHint();
+    if (shortenForm && shortenForm.scrollIntoView) {
+      shortenForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    if (customSlugInput) customSlugInput.focus();
+    else if (urlInput) urlInput.focus();
+    showToast('Cloned link settings into Shorten Studio', 'success');
+  }
+
   async function openInspectorModal(slug, mode) {
     modalLabel.textContent = 'Inspector';
     modalSlug.textContent = '/' + slug;
@@ -6730,6 +6847,7 @@ export const DASHBOARD_APP_JS = `(function() {
             '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
               statusBadge +
               '<button type="button" class="btn btn-secondary btn-sm" id="modalQuickCopyBtn">' + ICONS.copy + '<span>Copy</span></button>' +
+              '<button type="button" class="btn btn-secondary btn-sm" id="modalCloneLinkBtn">' + ICONS.link + '<span>Clone Link</span></button>' +
             '</div>' +
           '</div>' +
 
@@ -6745,8 +6863,12 @@ export const DASHBOARD_APP_JS = `(function() {
                   renderHealthBadge(data.healthStatus) +
                 '</div>' +
               '</div>' +
-              '<button type="button" class="btn btn-secondary btn-sm" id="modalCheckHealthBtn">' + ICONS.refresh + '<span>Check Health</span></button>' +
+              '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+                '<button type="button" class="btn btn-secondary btn-sm" id="modalTraceHopsBtn">' + ICONS.activity + '<span>Trace Hops</span></button>' +
+                '<button type="button" class="btn btn-secondary btn-sm" id="modalCheckHealthBtn">' + ICONS.refresh + '<span>Check Health</span></button>' +
+              '</div>' +
             '</div>' +
+            '<div id="modalTraceOutput" hidden style="margin-top:8px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-2);font-size:0.78rem;"></div>' +
             (data.splits && data.splits.length > 0
               ? '<div style="margin-top:12px;">' +
                   '<div class="section-head"><span>A/B Split Test Performance</span><span class="chart-readout">' + data.splits.length + ' variants</span></div>' +
@@ -7084,6 +7206,12 @@ export const DASHBOARD_APP_JS = `(function() {
           showToast('Copied ' + shortFull, 'success');
         });
       }
+      var modalCloneLinkBtn = document.getElementById('modalCloneLinkBtn');
+      if (modalCloneLinkBtn) {
+        modalCloneLinkBtn.addEventListener('click', function() {
+          cloneLinkToStudio(data);
+        });
+      }
       document.getElementById('modalCopyBtn').addEventListener('click', async function() {
         await copyText(shortFull);
         showToast('Copied ' + shortFull, 'success');
@@ -7120,7 +7248,7 @@ export const DASHBOARD_APP_JS = `(function() {
         });
       }
 
-      // Wire Health Check button
+      // Wire Health Check & Redirect Hop Tracer buttons
       var modalCheckHealthBtn = document.getElementById('modalCheckHealthBtn');
       var modalHealthInfo = document.getElementById('modalHealthInfo');
       if (modalCheckHealthBtn) {
@@ -7141,6 +7269,46 @@ export const DASHBOARD_APP_JS = `(function() {
           } finally {
             modalCheckHealthBtn.disabled = false;
             modalCheckHealthBtn.innerHTML = ICONS.refresh + '<span>Check Health</span>';
+          }
+        });
+      }
+      var modalTraceHopsBtn = document.getElementById('modalTraceHopsBtn');
+      var modalTraceOutput = document.getElementById('modalTraceOutput');
+      if (modalTraceHopsBtn && modalTraceOutput) {
+        modalTraceHopsBtn.addEventListener('click', async function() {
+          modalTraceHopsBtn.disabled = true;
+          modalTraceHopsBtn.innerHTML = ICONS.activity + '<span>Tracing…</span>';
+          modalTraceOutput.hidden = false;
+          modalTraceOutput.innerHTML = '<span style="color:var(--text-muted);">Tracing destination redirect chain…</span>';
+          try {
+            var probeRes = await api('/api/links/' + encodeURIComponent(slug) + '/probe', { method: 'POST' });
+            var hops = probeRes.hops || [];
+            var traceHtml = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap;">' +
+              '<span style="font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted);">Redirect Chain (' + escapeHtml(String(hops.length)) + (hops.length === 1 ? ' hop' : ' hops') + ')</span>' +
+              '<span class="mono" style="color:var(--text-muted);">' + escapeHtml(String(probeRes.totalLatencyMs || 0)) + 'ms total</span>' +
+            '</div>';
+            for (var hi = 0; hi < hops.length; hi++) {
+              var hop = hops[hi];
+              var stCol = hop.status >= 200 && hop.status < 300 ? 'var(--accent)' : (hop.status >= 300 && hop.status < 400 ? 'var(--link)' : 'var(--danger)');
+              traceHtml += '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:4px 0;border-top:1px solid var(--border-subtle);">' +
+                '<div style="min-width:0;flex:1;word-break:break-all;">' +
+                  '<strong style="color:' + stCol + ';">#' + escapeHtml(String(hop.hop)) + ' HTTP ' + escapeHtml(String(hop.status)) + '</strong> ' +
+                  '<span class="mono" style="color:var(--text);">' + escapeHtml(hop.url || '') + '</span>' +
+                  (hop.error ? ' <span style="color:var(--danger);">(' + escapeHtml(hop.error) + ')</span>' : '') +
+                '</div>' +
+                '<span class="mono" style="color:var(--text-muted);white-space:nowrap;">' + escapeHtml(String(hop.latencyMs || 0)) + 'ms</span>' +
+              '</div>';
+            }
+            if (probeRes.frameBlocked) {
+              traceHtml += '<div style="margin-top:6px;padding:6px 8px;border-radius:var(--radius-sm);background:var(--surface);color:var(--text-muted);">Notice: Target sends ' + escapeHtml(probeRes.xFrameOptions || 'frame restrictions') + ' — iframe CTA overlays may be blocked by browser security headers.</div>';
+            }
+            modalTraceOutput.innerHTML = traceHtml;
+          } catch (tErr) {
+            modalTraceOutput.innerHTML = '<span style="color:var(--danger);">Trace failed: ' + escapeHtml(tErr.message || 'Unknown error') + '</span>';
+            showToast('Redirect trace failed: ' + tErr.message, 'error');
+          } finally {
+            modalTraceHopsBtn.disabled = false;
+            modalTraceHopsBtn.innerHTML = ICONS.activity + '<span>Trace Hops</span>';
           }
         });
       }

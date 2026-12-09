@@ -811,10 +811,11 @@ async function recordWebhookDelivery(
   env: Env,
   entry: WebhookDeliveryRecord
 ): Promise<void> {
+  const safePayload = typeof entry.payload === "string" ? entry.payload.slice(0, 8192) : null;
   if (env.DB) {
     try {
       await env.DB.prepare(
-        "INSERT INTO webhook_deliveries (id, event, slug, ok, status, latency_ms, error, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO webhook_deliveries (id, event, slug, ok, status, latency_ms, error, payload, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
       )
         .bind(
           entry.id,
@@ -824,6 +825,7 @@ async function recordWebhookDelivery(
           entry.status,
           entry.latencyMs,
           entry.error ?? null,
+          safePayload,
           entry.ts
         )
         .run();
@@ -833,7 +835,7 @@ async function recordWebhookDelivery(
   try {
     const raw = await env.URL_KV.get(WEBHOOK_DELIVERIES_KV_KEY);
     const list: WebhookDeliveryRecord[] = raw ? JSON.parse(raw) : [];
-    list.unshift(entry);
+    list.unshift({ ...entry, payload: safePayload });
     if (list.length > 50) list.length = 50;
     await env.URL_KV.put(WEBHOOK_DELIVERIES_KV_KEY, JSON.stringify(list));
   } catch {}
@@ -850,20 +852,145 @@ async function handleGetWebhookDeliveries(req: Request, env: Env, ctx: Execution
   if (env.DB) {
     try {
       const res = await env.DB.prepare(
-        "SELECT id, event, slug, ok, status, latency_ms as latencyMs, error, ts FROM webhook_deliveries ORDER BY ts DESC LIMIT ?"
+        "SELECT id, event, slug, ok, status, latency_ms as latencyMs, error, payload, ts FROM webhook_deliveries ORDER BY ts DESC LIMIT ?"
       )
         .bind(limit)
         .all<WebhookDeliveryRecord & { ok: number | boolean }>();
       if (res && Array.isArray(res.results)) {
-        const deliveries = res.results.map((r) => ({ ...r, ok: Boolean(r.ok) }));
+        const deliveries = res.results.map((r) => ({
+          id: r.id,
+          event: r.event,
+          slug: r.slug,
+          ok: Boolean(r.ok),
+          status: r.status,
+          latencyMs: r.latencyMs,
+          error: r.error ?? null,
+          hasPayload: Boolean(r.payload),
+          ts: r.ts,
+        }));
         return json({ ok: true, backend: "d1", deliveries });
       }
     } catch {}
   }
 
   const raw = await env.URL_KV.get(WEBHOOK_DELIVERIES_KV_KEY);
-  const deliveries: WebhookDeliveryRecord[] = raw ? JSON.parse(raw) : [];
-  return json({ ok: true, backend: "kv", deliveries: deliveries.slice(0, limit) });
+  const stored: WebhookDeliveryRecord[] = raw ? JSON.parse(raw) : [];
+  const deliveries = stored.slice(0, limit).map((r) => ({
+    id: r.id,
+    event: r.event,
+    slug: r.slug,
+    ok: r.ok,
+    status: r.status,
+    latencyMs: r.latencyMs,
+    error: r.error ?? null,
+    hasPayload: Boolean(r.payload),
+    attempts: r.attempts,
+    ts: r.ts,
+  }));
+  return json({ ok: true, backend: "kv", deliveries });
+}
+
+async function handleReplayWebhookDelivery(
+  deliveryId: string,
+  req: Request,
+  env: Env,
+  ctx: ExecutionContext
+): Promise<Response> {
+  const auth = await authenticateApiRequest(req, env, ctx);
+  if (!auth.ok) return auth.response!;
+
+  let targetRecord: WebhookDeliveryRecord | null = null;
+  if (env.DB) {
+    try {
+      const res = await env.DB.prepare(
+        "SELECT id, event, slug, ok, status, latency_ms as latencyMs, error, payload, ts FROM webhook_deliveries WHERE id = ? LIMIT 1"
+      )
+        .bind(deliveryId)
+        .all<WebhookDeliveryRecord & { ok: number | boolean }>();
+      const row = res?.results?.[0];
+      if (row) targetRecord = { ...row, ok: Boolean(row.ok) };
+    } catch {}
+  }
+
+  if (!targetRecord) {
+    const raw = await env.URL_KV.get(WEBHOOK_DELIVERIES_KV_KEY);
+    const list: WebhookDeliveryRecord[] = raw ? JSON.parse(raw) : [];
+    targetRecord = list.find((d) => d.id === deliveryId) || null;
+  }
+
+  if (!targetRecord) {
+    return err("Webhook delivery record not found", 404);
+  }
+
+  const config = await getWebhookConfig(env);
+  if (!config || !config.url) {
+    return err("No outgoing webhook URL configured", 400);
+  }
+
+  const checked = validateExternalUrl(config.url, req.url, {
+    requireHttps: true,
+    maxLength: MAX_WEBHOOK_URL_LENGTH,
+  });
+  if (checked.error || !checked.url) {
+    return err(`Webhook URL invalid: ${checked.error || "blocked destination"}`, 400);
+  }
+
+  let payloadObj: WebhookDispatchPayload | null = null;
+  if (targetRecord.payload) {
+    try {
+      payloadObj = JSON.parse(targetRecord.payload) as WebhookDispatchPayload;
+    } catch {}
+  }
+  if (!payloadObj) {
+    payloadObj = {
+      event: (targetRecord.event as WebhookDispatchPayload["event"]) || "test.ping",
+      timestamp: new Date().toISOString(),
+      link: {
+        slug: targetRecord.slug || "replay",
+        originalUrl: "https://example.com/",
+        targetUrl: "https://example.com/",
+        clicks: 0,
+        maxClicks: null,
+        label: null,
+        tags: [],
+      },
+      visitor: {
+        country: "XX",
+        device: "replay",
+        referrer: "tinylink-replay",
+        ipHash: "000000000000",
+        userAgent: "TinyLink-Webhook-Replay/1.0",
+      },
+    };
+  }
+
+  const replayRes = await sendWebhookPost(checked.url, config.secret, payloadObj);
+  await recordWebhookDelivery(env, {
+    id: replayRes.deliveryId || crypto.randomUUID(),
+    event: payloadObj.event,
+    slug: targetRecord.slug,
+    ok: replayRes.ok,
+    status: replayRes.status,
+    latencyMs: replayRes.latencyMs || 0,
+    error: replayRes.error ?? null,
+    payload: JSON.stringify(payloadObj),
+    ts: new Date().toISOString(),
+  });
+  await recordAuditEvent(env, {
+    actor: resolveActor(auth),
+    action: "webhook.replay",
+    target: deliveryId,
+    details: `status=${replayRes.status}`,
+  });
+
+  return json({
+    ok: replayRes.ok,
+    replayedFrom: deliveryId,
+    deliveryId: replayRes.deliveryId,
+    status: replayRes.status,
+    latencyMs: replayRes.latencyMs || 0,
+    error: replayRes.error ?? null,
+  });
 }
 
 function dispatchWebhookEvent(
@@ -921,7 +1048,14 @@ function dispatchWebhookEvent(
           },
         };
 
-        const deliveryRes = await sendWebhookPost(checkedUrl.url, config.secret, payload);
+        let attempts = 1;
+        let deliveryRes = await sendWebhookPost(checkedUrl.url, config.secret, payload);
+        if (!deliveryRes.ok && (deliveryRes.status >= 500 || deliveryRes.status === 0)) {
+          attempts = 2;
+          await new Promise((r) => setTimeout(r, 300));
+          deliveryRes = await sendWebhookPost(checkedUrl.url, config.secret, payload);
+        }
+
         await recordWebhookDelivery(env, {
           id: deliveryRes.deliveryId || crypto.randomUUID(),
           event: payload.event,
@@ -930,6 +1064,8 @@ function dispatchWebhookEvent(
           status: deliveryRes.status,
           latencyMs: deliveryRes.latencyMs || 0,
           error: deliveryRes.error ?? null,
+          payload: JSON.stringify(payload),
+          attempts,
           ts: new Date().toISOString(),
         });
       } catch {}
@@ -1774,6 +1910,90 @@ async function handleCheckHealth(slug: string, env: Env, req: Request, ctx: Exec
   return json({
     slug,
     health: healthStatus,
+  });
+}
+
+async function handleProbeLink(
+  slug: string,
+  req: Request,
+  env: Env,
+  ctx: ExecutionContext
+): Promise<Response> {
+  const auth = await authenticateApiRequest(req, env, ctx, "read:analytics");
+  if (!auth.ok) return auth.response!;
+  if (!SLUG_RE.test(slug)) return err("Invalid slug", 400);
+
+  const raw = await env.URL_KV.get(key(slug));
+  if (!raw) return err("URL not found", 404);
+
+  const data: URLData = JSON.parse(raw);
+  const hops: Array<{ hop: number; url: string; status: number; latencyMs: number; location?: string | null }> = [];
+  let currentUrl = data.originalUrl;
+  let totalLatencyMs = 0;
+  let lastHeaders = new Headers();
+
+  for (let hopIdx = 1; hopIdx <= 5; hopIdx++) {
+    const checked = validateExternalUrl(currentUrl, req.url);
+    if (checked.error || !checked.url) {
+      hops.push({ hop: hopIdx, url: currentUrl, status: 400, latencyMs: 0, location: checked.error || "Blocked" });
+      break;
+    }
+
+    const t0 = Date.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    try {
+      let res = await fetch(checked.url, { method: "HEAD", redirect: "manual", signal: controller.signal });
+      if (res.status === 405 || res.status === 501) {
+        res = await fetch(checked.url, { method: "GET", redirect: "manual", signal: controller.signal });
+        try {
+          await res.body?.cancel();
+        } catch {}
+      }
+      const latencyMs = Math.max(0, Date.now() - t0);
+      totalLatencyMs += latencyMs;
+      lastHeaders = res.headers;
+      const locHeader = res.headers.get("location");
+      const nextUrl = locHeader ? new URL(locHeader, checked.url).toString() : null;
+      hops.push({
+        hop: hopIdx,
+        url: checked.url,
+        status: res.status,
+        latencyMs,
+        location: nextUrl,
+      });
+      if (res.status >= 300 && res.status < 400 && nextUrl) {
+        currentUrl = nextUrl;
+        continue;
+      }
+      break;
+    } catch {
+      const latencyMs = Math.max(0, Date.now() - t0);
+      totalLatencyMs += latencyMs;
+      hops.push({ hop: hopIdx, url: checked.url, status: 502, latencyMs, location: null });
+      break;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const xfo = (lastHeaders.get("x-frame-options") || "").trim();
+  const csp = lastHeaders.get("content-security-policy") || "";
+  const faMatch = csp.match(/frame-ancestors\s+([^;]+)/i);
+  const frameBlocked = Boolean(
+    xfo.toUpperCase().includes("DENY") ||
+      xfo.toUpperCase().includes("SAMEORIGIN") ||
+      (faMatch && !faMatch[1].includes("*"))
+  );
+
+  return json({
+    ok: true,
+    slug,
+    hops,
+    finalUrl: currentUrl,
+    totalLatencyMs,
+    frameBlocked,
+    xFrameOptions: xfo || null,
   });
 }
 
@@ -3575,6 +3795,7 @@ async function handleTestWebhook(req: Request, env: Env, ctx: ExecutionContext) 
     status: res.status,
     latencyMs: res.latencyMs || 0,
     error: res.error ?? null,
+    payload: JSON.stringify(testPayload),
     ts: new Date().toISOString(),
   });
   return json(res);
@@ -4866,6 +5087,15 @@ async function handleRoute(
   if (path === "/api/settings/webhooks" && req.method === "POST") return handleSaveWebhookSettings(req, env, ctx);
   if (path === "/api/settings/webhooks/test" && req.method === "POST") return handleTestWebhook(req, env, ctx);
   if (path === "/api/webhooks/deliveries" && req.method === "GET") return handleGetWebhookDeliveries(req, env, ctx);
+  if (
+    path.startsWith("/api/webhooks/deliveries/") &&
+    path.endsWith("/replay") &&
+    req.method === "POST"
+  ) {
+    const id = decodeSlugParam(path.slice("/api/webhooks/deliveries/".length, -"/replay".length));
+    if (!id) return err("Invalid delivery ID", 400);
+    return handleReplayWebhookDelivery(id, req, env, ctx);
+  }
   if (path === "/api/list" && req.method === "GET") return handleList(env, req, ctx);
   if (path === "/api/workspaces" && req.method === "GET") return handleListWorkspaces(env, req, ctx);
   if (path === "/api/telemetry/d1" && req.method === "GET") return handleTelemetryD1(req, env, ctx);
@@ -4919,6 +5149,17 @@ async function handleRoute(
     const slug = decodeSlugParam(rawSlug);
     if (!slug || !SLUG_RE.test(slug)) return err("Invalid slug", 400);
     return handleCheckHealth(slug, env, req, ctx);
+  }
+  if (
+    (path.startsWith("/api/links/") || path.startsWith("/api/urls/")) &&
+    path.endsWith("/probe") &&
+    req.method === "POST"
+  ) {
+    const prefix = path.startsWith("/api/links/") ? "/api/links/" : "/api/urls/";
+    const rawSlug = path.slice(prefix.length, -"/probe".length);
+    const slug = decodeSlugParam(rawSlug);
+    if (!slug || !SLUG_RE.test(slug)) return err("Invalid slug", 400);
+    return handleProbeLink(slug, req, env, ctx);
   }
 
   // Bio API endpoints
