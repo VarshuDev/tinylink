@@ -138,20 +138,21 @@ export function renderDashboardHtml(authRequired: boolean): string {
     position: sticky;
     top: 0;
     z-index: 40;
-    background: color-mix(in srgb, var(--surface) 82%, transparent);
+    background: color-mix(in srgb, var(--surface-solid) 78%, transparent);
     backdrop-filter: var(--glass-blur);
     -webkit-backdrop-filter: var(--glass-blur);
     border-bottom: 1px solid var(--border);
     box-shadow: 0 1px 0 var(--border-subtle);
   }
   .topbar-inner {
-    max-width: 1080px;
+    max-width: 1180px;
     margin: 0 auto;
-    padding: 12px 20px;
+    padding: 10px 20px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    min-width: 0;
   }
   .brand {
     display: flex;
@@ -159,11 +160,13 @@ export function renderDashboardHtml(authRequired: boolean): string {
     gap: 10px;
     text-decoration: none;
     color: var(--text);
+    min-width: 0;
+    flex-shrink: 0;
   }
   .brand-mark {
     width: 34px;
     height: 34px;
-    border-radius: 9px;
+    border-radius: 10px;
     background: var(--accent-soft);
     border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
     color: var(--accent);
@@ -174,9 +177,10 @@ export function renderDashboardHtml(authRequired: boolean): string {
   }
   .brand-name {
     font-family: var(--font-mono);
-    font-size: 1.12rem;
+    font-size: 1.08rem;
     font-weight: 700;
     letter-spacing: -0.03em;
+    white-space: nowrap;
   }
   .brand-tag {
     font-size: 0.7rem;
@@ -197,7 +201,45 @@ export function renderDashboardHtml(authRequired: boolean): string {
     display: flex;
     align-items: center;
     gap: 8px;
+    flex-shrink: 0;
   }
+  .topbar-actions .btn-sm { min-height: 38px; padding: 0 13px; }
+  .topbar-actions .btn-icon { width: 38px; height: 38px; min-height: 38px; }
+  .dropdown-menu.tools-dropdown-menu {
+    min-width: 280px;
+    max-width: calc(100vw - 24px);
+    padding: 8px;
+  }
+  .dropdown-item.tools-menu-item {
+    min-height: 46px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    align-items: flex-start;
+  }
+  .tools-menu-item svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: var(--link);
+  }
+  .tools-menu-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+  .tools-menu-title {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.25;
+  }
+  .tools-menu-sub {
+    font-size: 0.72rem;
+    font-weight: 400;
+    color: var(--text-muted);
+    line-height: 1.25;
+  }
+  .tools-btn-label { white-space: nowrap; }
 
   /* ── Buttons ── */
   .btn {
@@ -226,8 +268,6 @@ export function renderDashboardHtml(authRequired: boolean): string {
   .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
   .btn-secondary {
     background: var(--surface-2);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
     border-color: var(--border);
     color: var(--text);
     box-shadow: var(--glass-specular);
@@ -272,9 +312,9 @@ export function renderDashboardHtml(authRequired: boolean): string {
     color: var(--warning);
   }
   .btn-icon {
-    width: 38px;
-    height: 38px;
-    min-height: 38px;
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
     padding: 0;
     border-radius: 11px;
   }
@@ -282,16 +322,14 @@ export function renderDashboardHtml(authRequired: boolean): string {
   /* ── Layout Container ── */
   .container {
     width: 100%;
-    max-width: 1080px;
+    max-width: 1180px;
     margin: 0 auto;
-    padding: 24px 20px 40px;
+    padding: 24px 20px 44px;
     flex: 1;
   }
 
   .card {
     background: var(--surface);
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-sm);
@@ -459,6 +497,24 @@ export function renderDashboardHtml(authRequired: boolean): string {
     outline: none;
   }
   .slug-input::placeholder { color: var(--text-muted); font-family: var(--font-sans); opacity: 0.75; }
+  .ai-suggest-btn {
+    border: none;
+    border-left: 1px solid var(--border);
+    border-radius: 0;
+    min-height: 40px;
+    height: 100%;
+    padding: 0 12px;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+    font-size: 0.78rem;
+  }
+  .ai-suggest-btn:hover:not(:disabled) {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
 
   .expiry-group {
     display: flex;
@@ -475,12 +531,11 @@ export function renderDashboardHtml(authRequired: boolean): string {
   .pill-group {
     display: inline-flex;
     background: var(--surface-2);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
     border: 1px solid var(--border);
     border-radius: 999px;
     padding: 3px;
     gap: 2px;
+    max-width: 100%;
   }
   .pill-btn {
     border: none;
@@ -490,7 +545,8 @@ export function renderDashboardHtml(authRequired: boolean): string {
     font-weight: 600;
     padding: 5px 11px;
     border-radius: 999px;
-    min-height: 30px;
+    min-height: 32px;
+    white-space: nowrap;
     transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
   }
   .pill-btn:hover { color: var(--text); }
@@ -559,8 +615,6 @@ export function renderDashboardHtml(authRequired: boolean): string {
     text-align: left;
     width: 100%;
     background: var(--surface);
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
     padding: 15px 17px;
@@ -680,7 +734,7 @@ export function renderDashboardHtml(authRequired: boolean): string {
     min-width: 204px;
     padding: 6px;
     border-radius: 16px;
-    background: color-mix(in srgb, var(--surface-solid) 86%, transparent);
+    background: color-mix(in srgb, var(--surface-solid) 94%, transparent);
     backdrop-filter: var(--glass-blur);
     -webkit-backdrop-filter: var(--glass-blur);
     border: 1px solid var(--border);
@@ -720,9 +774,21 @@ export function renderDashboardHtml(authRequired: boolean): string {
     padding: 16px 20px;
     border-bottom: 1px solid var(--border);
     display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .toolbar-top {
+    display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    flex-wrap: wrap;
+  }
+  .toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     flex-wrap: wrap;
   }
   .command-title-group {
@@ -746,17 +812,21 @@ export function renderDashboardHtml(authRequired: boolean): string {
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
-    flex: 1;
-    justify-content: flex-end;
   }
   .search-box {
     position: relative;
     display: flex;
     align-items: center;
-    flex: 1;
-    min-width: 190px;
-    max-width: 280px;
+    flex: 1 1 240px;
+    min-width: 210px;
   }
+  .status-pills-scroll {
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+  }
+  .status-pills-scroll::-webkit-scrollbar { display: none; }
   .search-icon {
     position: absolute;
     left: 11px;
@@ -826,7 +896,7 @@ export function renderDashboardHtml(authRequired: boolean): string {
   table { width: 100%; border-collapse: collapse; }
   thead th {
     text-align: left;
-    padding: 11px 16px;
+    padding: 11px 12px;
     font-size: 0.72rem;
     font-weight: 600;
     text-transform: uppercase;
@@ -837,7 +907,7 @@ export function renderDashboardHtml(authRequired: boolean): string {
     white-space: nowrap;
   }
   tbody td {
-    padding: 13px 16px;
+    padding: 12px 12px;
     border-bottom: 1px solid var(--border-subtle);
     font-size: 0.875rem;
     vertical-align: middle;
@@ -854,15 +924,17 @@ export function renderDashboardHtml(authRequired: boolean): string {
     font-size: 0.85rem;
     color: var(--link);
     text-decoration: none;
+    white-space: nowrap;
   }
+  .slug-link svg { flex-shrink: 0; opacity: 0.7; }
   .slug-link:hover { text-decoration: underline; }
   .dest-text {
-    max-width: 280px;
+    max-width: 300px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--text-muted);
-    font-size: 0.83rem;
+    font-size: 0.82rem;
   }
   .clicks-num {
     font-family: var(--font-mono);
@@ -889,7 +961,26 @@ export function renderDashboardHtml(authRequired: boolean): string {
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 5px;
+    gap: 2px;
+  }
+  .row-actions .btn-icon {
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-muted);
+    box-shadow: none;
+  }
+  .row-actions .btn-icon:hover:not(:disabled) {
+    background: var(--surface-2);
+    border-color: var(--border);
+    color: var(--text);
+  }
+  .row-actions .btn-icon[data-action="delete"]:hover:not(:disabled) {
+    background: var(--danger-soft);
+    border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+    color: var(--danger);
   }
 
   /* ── Mobile Card List ── */
@@ -1380,7 +1471,8 @@ export function renderDashboardHtml(authRequired: boolean): string {
     font-size: 0.8rem;
     font-weight: 600;
     padding: 4px 2px;
-    min-height: 32px;
+    min-height: 36px;
+    text-align: left;
   }
   .adv-toggle-btn:hover { color: var(--text); }
   .adv-toggle-btn svg { transition: transform 150ms ease; }
@@ -1590,9 +1682,13 @@ export function renderDashboardHtml(authRequired: boolean): string {
     display: flex;
     align-items: center;
     gap: 6px;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
     background: color-mix(in srgb, var(--surface-2) 45%, transparent);
   }
+  .tag-filter-bar::-webkit-scrollbar { display: none; }
   .tag-chip {
     display: inline-flex;
     align-items: center;
@@ -1603,9 +1699,11 @@ export function renderDashboardHtml(authRequired: boolean): string {
     font-family: var(--font-mono);
     font-size: 0.72rem;
     font-weight: 500;
-    padding: 4px 9px;
+    padding: 4px 10px;
     border-radius: 999px;
-    min-height: 28px;
+    min-height: 30px;
+    white-space: nowrap;
+    flex-shrink: 0;
     transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
   }
   .tag-chip:hover { color: var(--text); border-color: var(--link); }
@@ -1631,33 +1729,34 @@ export function renderDashboardHtml(authRequired: boolean): string {
   .bulk-bar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
   .link-label-line {
-    font-size: 0.8rem;
+    font-size: 0.84rem;
     font-weight: 600;
     color: var(--text);
     margin-bottom: 2px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    max-width: 280px;
+    max-width: 300px;
   }
   .meta-chips {
     display: flex;
     align-items: center;
     gap: 5px;
     flex-wrap: wrap;
-    margin-top: 4px;
+    margin-top: 6px;
   }
   .meta-chip {
     display: inline-flex;
     align-items: center;
     gap: 4px;
     font-family: var(--font-mono);
-    font-size: 0.68rem;
-    padding: 1px 6px;
-    border-radius: 5px;
+    font-size: 0.67rem;
+    padding: 2px 7px;
+    border-radius: 6px;
     background: var(--surface-2);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-subtle);
     color: var(--text-muted);
+    white-space: nowrap;
   }
   .meta-chip.lock { background: var(--link-soft); border-color: transparent; color: var(--link); }
   .meta-chip.limit { background: var(--warning-soft); border-color: transparent; color: var(--warning); }
@@ -1753,44 +1852,76 @@ export function renderDashboardHtml(authRequired: boolean): string {
     .shorten-primary-row { flex-direction: column; }
     .shorten-primary-row .btn-primary { width: 100%; }
     .studio-options-row { flex-direction: column; align-items: stretch; }
-    .slug-prefix { max-width: 140px; }
+    .slug-prefix { max-width: 132px; }
     .adv-grid, .utm-grid { grid-template-columns: 1fr; }
     .modal-stats-grid { grid-template-columns: 1fr; }
-    .toolbar-controls { width: 100%; flex-basis: 100%; justify-content: flex-start; }
-    .command-title-group { flex-basis: 100%; }
-    .search-box { max-width: none; width: 100%; flex-basis: 100%; }
+    .toolbar-controls { width: 100%; justify-content: flex-start; }
+    .toolbar-actions { width: 100%; }
+    .toolbar-actions .btn { flex: 1; }
+    .toolbar-actions .dropdown-wrap { flex: 1; }
+    .toolbar-actions .dropdown-wrap > .btn { width: 100%; }
+    .search-box { max-width: none; width: 100%; flex: 1 1 100%; }
+    .status-pills-scroll { width: 100%; }
     .edit-row { flex-direction: column; }
     .tag-filter-bar, .bulk-bar { padding-left: 14px; padding-right: 14px; }
-    .modal-tab-btn { font-size: 0.78rem; min-height: 40px; padding: 6px 8px; }
+    .modal-tab-btn { font-size: 0.78rem; min-height: 44px; padding: 6px 8px; }
     .dropdown-menu { right: 0; left: auto; }
+    .command-toolbar { padding: 14px; }
   }
 
-  @media (max-width: 540px) {
+  @media (max-width: 560px) {
+    .brand-tag { display: none; }
     .domain-btn-label { display: none; }
+    .tools-btn-label { display: none; }
+    .lock-label { display: none; }
+    #toolsMenuBtn, #lockBtn, #themeBtn, #domainHelpBtn {
+      width: 40px;
+      min-width: 40px;
+      min-height: 40px;
+      padding: 0;
+    }
     .bio-form-grid-2 { grid-template-columns: 1fr; gap: 8px; }
+    .workspace-nav {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      width: 100%;
+      max-width: none;
+      gap: 4px;
+      margin-bottom: 16px;
+    }
+    .workspace-tab {
+      justify-content: center;
+      padding: 8px 6px;
+      font-size: 0.8rem;
+      gap: 5px;
+      min-height: 44px;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .workspace-tab-count { display: none; }
   }
 
   @media (max-width: 480px) {
-    .topbar-inner { padding: 10px 14px; gap: 8px; }
+    .topbar-inner { padding: 8px 12px; gap: 8px; }
     .brand { gap: 8px; }
-    .brand-tag { font-size: 0.64rem; padding: 2px 6px; }
     .container { padding: 16px 14px 32px; }
     .studio { padding: 18px 16px; }
     .kpi-card { padding: 13px 14px; }
     .kpi-val { font-size: 1.45rem; }
     .mobile-actions { gap: 6px; }
     .mobile-actions .btn { gap: 4px; padding: 0 4px; font-size: 0.74rem; min-height: 44px; touch-action: manipulation; }
-
-    /* Workspace Navigation */
-    .workspace-nav { gap: 6px; margin-bottom: 16px; }
-    .workspace-tab {
-      flex: 1;
-      justify-content: center;
-      padding: 8px 10px;
-      font-size: 0.82rem;
-      min-height: 44px;
-      text-align: center;
+    #toolsMenuBtn, #lockBtn, #themeBtn, #domainHelpBtn {
+      width: 42px;
+      min-width: 42px;
+      min-height: 42px;
     }
+    .modal-close { width: 44px; height: 44px; }
+    .expiry-group { width: 100%; }
+    .expiry-group .pill-group { width: 100%; overflow-x: auto; scrollbar-width: none; }
+    .expiry-group .pill-group::-webkit-scrollbar { display: none; }
+    .expiry-group .pill-btn { flex: 1; text-align: center; padding: 5px 8px; }
+    .ai-suggest-btn span { display: none; }
+    .ai-suggest-btn { padding: 0 11px; }
 
     /* Bio Profile View */
     .bio-view-header {
@@ -1914,14 +2045,13 @@ export function renderDashboardHtml(authRequired: boolean): string {
     }
   }
 
-  @media (max-width: 420px) {
-    .topbar-inner { padding: 10px 12px; gap: 6px; }
-    .brand { gap: 6px; min-width: 0; }
+  @media (max-width: 400px) {
+    .topbar-inner { padding: 8px 10px; gap: 6px; }
     .brand-name { font-size: 0.96rem; }
-    .brand-tag { font-size: 0.58rem; padding: 2px 5px; }
-    .topbar-actions { gap: 4px; flex-shrink: 0; }
-    .topbar-actions .btn-icon, #lockBtn { width: 34px; min-height: 34px; padding: 0; }
-    .lock-label { display: none; }
+    .topbar-actions { gap: 4px; }
+    .workspace-tab svg { display: none; }
+    .workspace-tab { font-size: 0.78rem; padding: 8px 4px; }
+    .dropdown-menu.tools-dropdown-menu { right: -48px; min-width: min(272px, calc(100vw - 24px)); }
   }
 
   @media (max-width: 360px) {
@@ -2005,6 +2135,31 @@ export function renderDashboardHtml(authRequired: boolean): string {
     background: var(--accent-soft);
     color: var(--accent);
   }
+  @media (max-width: 560px) {
+    .workspace-nav {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      width: 100%;
+      max-width: none;
+      gap: 4px;
+      margin-bottom: 16px;
+    }
+    .workspace-tab {
+      justify-content: center;
+      padding: 8px 6px;
+      font-size: 0.8rem;
+      gap: 5px;
+      min-height: 44px;
+      white-space: nowrap;
+      min-width: 0;
+      width: 100%;
+    }
+    .workspace-tab-count { display: none; }
+  }
+  @media (max-width: 400px) {
+    .workspace-tab svg { display: none; }
+    .workspace-tab { font-size: 0.78rem; padding: 8px 4px; }
+  }
 
   /* ── Bio Pages View & Cards ── */
   .bio-view-header {
@@ -2016,8 +2171,6 @@ export function renderDashboardHtml(authRequired: boolean): string {
     margin-bottom: 20px;
     padding: 16px 20px;
     background: var(--surface);
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-sm);
@@ -2029,8 +2182,6 @@ export function renderDashboardHtml(authRequired: boolean): string {
   }
   .bio-card {
     background: var(--surface);
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     padding: 18px 20px;
@@ -2375,22 +2526,37 @@ export function renderDashboardHtml(authRequired: boolean): string {
         <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="128" cy="128" r="96"/><line x1="128" y1="80" x2="128" y2="136"/><circle cx="128" cy="172" r="8" fill="currentColor"/></svg>
         <span class="domain-btn-label">Custom Domain</span>
       </button>
-      <button type="button" class="btn btn-ghost btn-icon" id="liveStreamBtn" hidden aria-label="Live Click Stream" title="Real-Time SSE Click Stream">
-        <svg width="17" height="17" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="24 128 72 128 104 48 152 208 184 128 232 128"/></svg>
-      </button>
-      <button type="button" class="btn btn-ghost btn-icon" id="auditLogBtn" hidden aria-label="Edge Audit Log" title="Control Plane Audit Trail">
-        <svg width="17" height="17" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M40,128V48a8,8,0,0,1,8-8H208a8,8,0,0,1,8,8v80c0,72-88,104-88,104S40,200,40,128Z"/><line x1="88" y1="104" x2="168" y2="104"/><line x1="88" y1="140" x2="144" y2="140"/></svg>
-      </button>
-      <button type="button" class="btn btn-ghost btn-icon" id="apiKeysBtn" hidden aria-label="Developer Platform &amp; API Keys" title="Scoped API Keys &amp; OpenAPI Docs">
-        <svg width="17" height="17" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="40" y="88" width="176" height="128" rx="8"/><circle cx="128" cy="152" r="16"/><line x1="128" y1="168" x2="128" y2="188"/></svg>
-      </button>
-      <button type="button" class="btn btn-ghost btn-icon" id="webhooksBtn" hidden aria-label="Outgoing Webhooks &amp; Automation" title="Outgoing Webhooks &amp; Automation">
-        <svg width="17" height="17" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M48,128a80,80,0,0,1,160,0"/><path d="M76,128a52,52,0,0,1,104,0"/><path d="M104,128a24,24,0,0,1,48,0"/><circle cx="128" cy="184" r="16"/></svg>
-      </button>
-      <button type="button" class="btn btn-ghost btn-icon" id="shortcutsBtn" hidden aria-label="Personal shortcuts &amp; quick setup" title="Bookmarklet, Omnibox &amp; Phone Shortcuts">
-        <svg width="17" height="17" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="32" y="64" width="192" height="128" rx="12"/><line x1="68" y1="104" x2="76" y2="104"/><line x1="104" y1="104" x2="112" y2="104"/><line x1="140" y1="104" x2="148" y2="104"/><line x1="176" y1="104" x2="188" y2="104"/><line x1="76" y1="148" x2="180" y2="148"/></svg>
-      </button>
-      <button type="button" class="btn btn-ghost btn-sm" id="lockBtn" hidden aria-label="Lock dashboard">
+      <div class="dropdown-wrap" id="toolsMenuWrap" hidden>
+        <button type="button" class="btn btn-secondary btn-sm" id="toolsMenuBtn" aria-expanded="false" aria-haspopup="menu" aria-controls="toolsMenu" aria-label="Console tools menu" title="Tools &amp; Integrations">
+          <svg width="16" height="16" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="40" y="40" width="72" height="72" rx="14"/><rect x="144" y="40" width="72" height="72" rx="14"/><rect x="40" y="144" width="72" height="72" rx="14"/><rect x="144" y="144" width="72" height="72" rx="14"/></svg>
+          <span class="tools-btn-label">Tools</span>
+          <svg class="tools-btn-label" width="12" height="12" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="64 96 128 160 192 96"/></svg>
+        </button>
+        <div class="dropdown-menu tools-dropdown-menu" id="toolsMenu" role="menu" hidden>
+          <button type="button" class="dropdown-item tools-menu-item" role="menuitem" id="liveStreamBtn" hidden>
+            <svg width="17" height="17" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="24 128 72 128 104 48 152 208 184 128 232 128"/></svg>
+            <span class="tools-menu-copy"><span class="tools-menu-title">Live Click Stream</span><span class="tools-menu-sub">Real-time SSE event monitor</span></span>
+          </button>
+          <button type="button" class="dropdown-item tools-menu-item" role="menuitem" id="webhooksBtn" hidden>
+            <svg width="17" height="17" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M48,128a80,80,0,0,1,160,0"/><path d="M76,128a52,52,0,0,1,104,0"/><path d="M104,128a24,24,0,0,1,48,0"/><circle cx="128" cy="184" r="16"/></svg>
+            <span class="tools-menu-copy"><span class="tools-menu-title">Webhooks &amp; Replay</span><span class="tools-menu-sub">HMAC endpoints &amp; delivery log</span></span>
+          </button>
+          <button type="button" class="dropdown-item tools-menu-item" role="menuitem" id="apiKeysBtn" hidden>
+            <svg width="17" height="17" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="40" y="88" width="176" height="128" rx="8"/><circle cx="128" cy="152" r="16"/><line x1="128" y1="168" x2="128" y2="188"/></svg>
+            <span class="tools-menu-copy"><span class="tools-menu-title">API Keys &amp; Docs</span><span class="tools-menu-sub">Scoped tokens &amp; OpenAPI spec</span></span>
+          </button>
+          <button type="button" class="dropdown-item tools-menu-item" role="menuitem" id="auditLogBtn" hidden>
+            <svg width="17" height="17" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M40,128V48a8,8,0,0,1,8-8H208a8,8,0,0,1,8,8v80c0,72-88,104-88,104S40,200,40,128Z"/><line x1="88" y1="104" x2="168" y2="104"/><line x1="88" y1="140" x2="144" y2="140"/></svg>
+            <span class="tools-menu-copy"><span class="tools-menu-title">Audit Log</span><span class="tools-menu-sub">Control-plane change trail</span></span>
+          </button>
+          <div class="dropdown-divider" role="separator"></div>
+          <button type="button" class="dropdown-item tools-menu-item" role="menuitem" id="shortcutsBtn" hidden>
+            <svg width="17" height="17" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="32" y="64" width="192" height="128" rx="12"/><line x1="68" y1="104" x2="76" y2="104"/><line x1="104" y1="104" x2="112" y2="104"/><line x1="140" y1="104" x2="148" y2="104"/><line x1="176" y1="104" x2="188" y2="104"/><line x1="76" y1="148" x2="180" y2="148"/></svg>
+            <span class="tools-menu-copy"><span class="tools-menu-title">Shortcuts &amp; Setup</span><span class="tools-menu-sub">Bookmarklet, omnibox &amp; keys</span></span>
+          </button>
+        </div>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" id="lockBtn" hidden aria-label="Lock dashboard" title="Lock console">
         <svg width="16" height="16" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="40" y="88" width="176" height="128" rx="8"/><path d="M92,88V52a36,36,0,0,1,72,0V88"/></svg>
         <span class="lock-label">Lock</span>
       </button>
@@ -2524,7 +2690,7 @@ export function renderDashboardHtml(authRequired: boolean): string {
               maxlength="50"
               autocomplete="off"
             >
-            <button type="button" class="btn btn-ghost btn-sm" id="aiAutoFillBtn" title="AI Auto-Fill: Suggest slug, tags, and social previews" style="margin-left: 6px; padding: 0 10px; height: 36px; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px;">
+            <button type="button" class="btn btn-ghost btn-sm ai-suggest-btn" id="aiAutoFillBtn" title="AI Auto-Fill: Suggest slug, tags, and social previews" aria-label="AI Suggest slug, tags, and social previews">
               <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M128,24l16,64,64,16-64,16-16,64-16-64L48,104l64-16Z"/><path d="M192,168l8,32,32,8-32,8-8,32-8-32-32-8,32-8Z"/></svg>
               <span>AI Suggest</span>
             </button>
@@ -2555,7 +2721,7 @@ export function renderDashboardHtml(authRequired: boolean): string {
         <div class="adv-toggle-row">
           <button type="button" class="adv-toggle-btn" id="advancedToggleBtn" aria-expanded="false" aria-controls="advancedPanel">
             <svg width="14" height="14" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="64 96 128 160 192 96"/></svg>
-            <span>Advanced Options (Limits, Routing, Schedule &amp; UTM)</span>
+            <span>Advanced Options (Limits, Routing &amp; UTM)</span>
             <span class="adv-active-count" id="advActiveCount" hidden>0 set</span>
           </button>
         </div>
@@ -2869,9 +3035,46 @@ export function renderDashboardHtml(authRequired: boolean): string {
     <!-- Links Command Center -->
     <section class="card command-card" aria-labelledby="linksHeading">
       <div class="command-toolbar">
-        <div class="command-title-group">
-          <h2 class="command-title" id="linksHeading">Your Links</h2>
-          <span class="count-pill tabular" id="linkCount">0</span>
+        <div class="toolbar-top">
+          <div class="command-title-group">
+            <h2 class="command-title" id="linksHeading">Your Links</h2>
+            <span class="count-pill tabular" id="linkCount">0</span>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="sentinelScanBtn" title="Run Automated Sentinel Scan across all destinations">
+              <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="224 128 192 128 168 48 88 208 64 128 32 128"/></svg>
+              <span>Sentinel Scan</span>
+            </button>
+
+            <button type="button" class="btn btn-secondary btn-sm" id="campaignModalBtn" title="One-Click Multi-Channel Campaign Generator">
+              <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="128" cy="128" r="96"/><circle cx="128" cy="128" r="64"/><circle cx="128" cy="128" r="32"/></svg>
+              <span>Campaigns</span>
+            </button>
+
+            <div class="dropdown-wrap">
+              <button type="button" class="btn btn-secondary btn-sm" id="backupMenuBtn" aria-expanded="false" aria-haspopup="menu" aria-controls="backupMenu">
+                <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M216,152v56a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V152"/><polyline points="88 112 128 152 168 112"/><line x1="128" y1="40" x2="128" y2="152"/></svg>
+                <span>Data</span>
+                <svg width="12" height="12" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="64 96 128 160 192 96"/></svg>
+              </button>
+              <div class="dropdown-menu" id="backupMenu" role="menu" hidden>
+                <button type="button" class="dropdown-item" role="menuitem" id="exportBtn">
+                  <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M216,152v56a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V152"/><polyline points="88 112 128 152 168 112"/><line x1="128" y1="40" x2="128" y2="152"/></svg>
+                  <span>Export CSV</span>
+                </button>
+                <button type="button" class="dropdown-item" role="menuitem" id="exportJsonBtn">
+                  <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="80 88 32 128 80 168"/><polyline points="176 88 224 128 176 168"/><line x1="144" y1="56" x2="112" y2="200"/></svg>
+                  <span>Export JSON Backup</span>
+                </button>
+                <div class="dropdown-divider" role="separator"></div>
+                <button type="button" class="dropdown-item" role="menuitem" id="importJsonBtn">
+                  <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M216,152v56a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V152"/><polyline points="168 104 128 64 88 104"/><line x1="128" y1="176" x2="128" y2="64"/></svg>
+                  <span>Import JSON Backup</span>
+                </button>
+              </div>
+            </div>
+            <input type="file" id="importFileInput" accept=".json,application/json" aria-label="Import JSON backup file" hidden>
+          </div>
         </div>
 
         <div class="toolbar-controls">
@@ -2886,13 +3089,15 @@ export function renderDashboardHtml(authRequired: boolean): string {
             </button>
           </div>
 
-          <div class="pill-group" role="group" aria-label="Filter links by status" id="statusFilterGroup">
-            <button type="button" class="pill-btn" aria-pressed="true" data-filter="all">All</button>
-            <button type="button" class="pill-btn" aria-pressed="false" data-filter="active">Active</button>
-            <button type="button" class="pill-btn" aria-pressed="false" data-filter="expired">Expired</button>
-            <button type="button" class="pill-btn" aria-pressed="false" data-filter="healthy">Healthy</button>
-            <button type="button" class="pill-btn" aria-pressed="false" data-filter="broken">Broken</button>
-            <button type="button" class="pill-btn" aria-pressed="false" data-filter="failover">Failover</button>
+          <div class="status-pills-scroll">
+            <div class="pill-group" role="group" aria-label="Filter links by status" id="statusFilterGroup">
+              <button type="button" class="pill-btn" aria-pressed="true" data-filter="all">All</button>
+              <button type="button" class="pill-btn" aria-pressed="false" data-filter="active">Active</button>
+              <button type="button" class="pill-btn" aria-pressed="false" data-filter="expired">Expired</button>
+              <button type="button" class="pill-btn" aria-pressed="false" data-filter="healthy">Healthy</button>
+              <button type="button" class="pill-btn" aria-pressed="false" data-filter="broken">Broken</button>
+              <button type="button" class="pill-btn" aria-pressed="false" data-filter="failover">Failover</button>
+            </div>
           </div>
 
           <select id="sortSelect" class="sort-select" aria-label="Sort links">
@@ -2908,40 +3113,6 @@ export function renderDashboardHtml(authRequired: boolean): string {
           <select id="campaignFilterSelect" class="sort-select" aria-label="Filter by campaign" hidden>
             <option value="">All Campaigns</option>
           </select>
-
-          <button type="button" class="btn btn-secondary btn-sm" id="sentinelScanBtn" title="Run Automated Sentinel Scan across all destinations">
-            <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="224 128 192 128 168 48 88 208 64 128 32 128"/></svg>
-            <span>Sentinel Scan</span>
-          </button>
-
-          <button type="button" class="btn btn-secondary btn-sm" id="campaignModalBtn" title="One-Click Multi-Channel Campaign Generator">
-            <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="128" cy="128" r="96"/><circle cx="128" cy="128" r="64"/><circle cx="128" cy="128" r="32"/></svg>
-            <span>Campaigns</span>
-          </button>
-
-          <div class="dropdown-wrap">
-            <button type="button" class="btn btn-secondary btn-sm" id="backupMenuBtn" aria-expanded="false" aria-haspopup="menu" aria-controls="backupMenu">
-              <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M216,152v56a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V152"/><polyline points="88 112 128 152 168 112"/><line x1="128" y1="40" x2="128" y2="152"/></svg>
-              <span>Data</span>
-              <svg width="12" height="12" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="64 96 128 160 192 96"/></svg>
-            </button>
-            <div class="dropdown-menu" id="backupMenu" role="menu" hidden>
-              <button type="button" class="dropdown-item" role="menuitem" id="exportBtn">
-                <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M216,152v56a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V152"/><polyline points="88 112 128 152 168 112"/><line x1="128" y1="40" x2="128" y2="152"/></svg>
-                <span>Export CSV</span>
-              </button>
-              <button type="button" class="dropdown-item" role="menuitem" id="exportJsonBtn">
-                <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="80 88 32 128 80 168"/><polyline points="176 88 224 128 176 168"/><line x1="144" y1="56" x2="112" y2="200"/></svg>
-                <span>Export JSON Backup</span>
-              </button>
-              <div class="dropdown-divider" role="separator"></div>
-              <button type="button" class="dropdown-item" role="menuitem" id="importJsonBtn">
-                <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M216,152v56a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V152"/><polyline points="168 104 128 64 88 104"/><line x1="128" y1="176" x2="128" y2="64"/></svg>
-                <span>Import JSON Backup</span>
-              </button>
-            </div>
-          </div>
-          <input type="file" id="importFileInput" accept=".json,application/json" aria-label="Import JSON backup file" hidden>
         </div>
       </div>
 
@@ -3016,19 +3187,39 @@ export function renderDashboardHtml(authRequired: boolean): string {
 
       <section class="kpi-grid" aria-label="Telemetry Window KPIs">
         <div class="kpi-card">
-          <div class="kpi-top"><span>Window Clicks</span><span class="kpi-icon green" aria-hidden="true">CLK</span></div>
+          <div class="kpi-top">
+            <span>Window Clicks</span>
+            <span class="kpi-icon green" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><polyline points="224 128 192 128 168 48 88 208 64 128 32 128"/></svg>
+            </span>
+          </div>
           <div class="kpi-foot"><span class="kpi-val tabular" id="telKpiClicks">-</span><span class="kpi-hint" id="telRangeLabel">Last 24h</span></div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-top"><span>Goal Conversions</span><span class="kpi-icon sky" aria-hidden="true">GOL</span></div>
+          <div class="kpi-top">
+            <span>Goal Conversions</span>
+            <span class="kpi-icon sky" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><circle cx="128" cy="128" r="96"/><circle cx="128" cy="128" r="56"/><circle cx="128" cy="128" r="18"/></svg>
+            </span>
+          </div>
           <div class="kpi-foot"><span class="kpi-val tabular" id="telKpiGoals">-</span><span class="kpi-hint">Tracked events</span></div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-top"><span>Active Slugs</span><span class="kpi-icon green" aria-hidden="true">URL</span></div>
+          <div class="kpi-top">
+            <span>Active Slugs</span>
+            <span class="kpi-icon green" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><path d="M122.34,71.43l29.38-29.37a44,44,0,0,1,62.22,62.22l-41.37,41.38a44,44,0,0,1-62.23,0"/><path d="M133.66,184.57l-29.38,29.37a44,44,0,0,1-62.22-62.22l41.37-41.38a44,44,0,0,1,62.23,0"/></svg>
+            </span>
+          </div>
           <div class="kpi-foot"><span class="kpi-val tabular" id="telKpiSlugs">-</span><span class="kpi-hint">Unique targets</span></div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-top"><span>Sentinel Latency</span><span class="kpi-icon amber" aria-hidden="true">MS</span></div>
+          <div class="kpi-top">
+            <span>Sentinel Latency</span>
+            <span class="kpi-icon amber" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><circle cx="128" cy="128" r="96"/><polyline points="128 72 128 128 168 152"/></svg>
+            </span>
+          </div>
           <div class="kpi-foot"><span class="kpi-val tabular" id="telKpiLatency">-</span><span class="kpi-hint" id="telKpiHealthHint">Monitor checks</span></div>
         </div>
       </section>
@@ -3040,7 +3231,7 @@ export function renderDashboardHtml(authRequired: boolean): string {
   </div>
 </main>
 
-<footer>TinyLink Edge Shortener · Powered by Cloudflare Workers &amp; KV</footer>
+<footer>TinyLink Edge Console · Cloudflare Workers, KV &amp; D1</footer>
 
 <!-- Analytics & Inspector Modal -->
 <div class="modal-overlay" id="analyticsModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" hidden>
@@ -3061,7 +3252,7 @@ export function renderDashboardHtml(authRequired: boolean): string {
 <!-- Toast -->
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="/assets/app.js?v=3.4.1" defer></script>
+<script src="/assets/app.js?v=3.5.1" defer></script>
 </body>
 </html>`;
 }
@@ -3160,6 +3351,9 @@ export const DASHBOARD_APP_JS = `(function() {
   var themeIcon = document.getElementById('themeIcon');
   var themeColorMeta = document.getElementById('themeColorMeta');
   var domainHelpBtn = document.getElementById('domainHelpBtn');
+  var toolsMenuWrap = document.getElementById('toolsMenuWrap');
+  var toolsMenuBtn = document.getElementById('toolsMenuBtn');
+  var toolsMenu = document.getElementById('toolsMenu');
   var apiKeysBtn = document.getElementById('apiKeysBtn');
   var liveStreamBtn = document.getElementById('liveStreamBtn');
   var auditLogBtn = document.getElementById('auditLogBtn');
@@ -3474,6 +3668,8 @@ export const DASHBOARD_APP_JS = `(function() {
   function showVault(errorMsg) {
     appWorkspace.hidden = true;
     lockBtn.hidden = true;
+    if (typeof closeToolsMenu === 'function') closeToolsMenu();
+    if (toolsMenuWrap) toolsMenuWrap.hidden = true;
     shortcutsBtn.hidden = true;
     webhooksBtn.hidden = true;
     if (liveStreamBtn) liveStreamBtn.hidden = true;
@@ -3546,6 +3742,7 @@ export const DASHBOARD_APP_JS = `(function() {
     adminTokenInput.removeAttribute('aria-invalid');
     appWorkspace.hidden = false;
     lockBtn.hidden = !AUTH_REQUIRED;
+    if (toolsMenuWrap) toolsMenuWrap.hidden = false;
     shortcutsBtn.hidden = false;
     webhooksBtn.hidden = false;
     if (liveStreamBtn) liveStreamBtn.hidden = false;
@@ -3695,7 +3892,14 @@ export const DASHBOARD_APP_JS = `(function() {
 
   async function loadGlobalTelemetry() {
     if (!telemetryContent) return;
-    telemetryContent.innerHTML = '<div class="card tel-card" style="text-align:center;color:var(--text-muted);">Loading telemetry...</div>';
+    telemetryContent.innerHTML =
+      '<div class="card tel-card">' +
+        '<div class="skeleton-wrap" aria-busy="true" aria-label="Loading telemetry" style="padding:0;">' +
+          '<div class="skeleton-row" style="height:120px;"></div>' +
+          '<div class="skeleton-row"></div>' +
+          '<div class="skeleton-row"></div>' +
+        '</div>' +
+      '</div>';
     try {
       var res = await api('/api/telemetry/d1?range=' + encodeURIComponent(currentTelemetryRange));
       renderGlobalTelemetry(res);
@@ -5013,6 +5217,10 @@ export const DASHBOARD_APP_JS = `(function() {
           currentSearch = '';
           currentFilter = 'all';
           currentTag = '';
+          currentWorkspace = '';
+          currentCampaign = '';
+          if (workspaceFilterSelect) workspaceFilterSelect.value = '';
+          if (campaignFilterSelect) campaignFilterSelect.value = '';
           syncSearchUI();
           var fBtns = statusFilterGroup.querySelectorAll('[data-filter]');
           for (var j = 0; j < fBtns.length; j++) {
@@ -5274,6 +5482,11 @@ export const DASHBOARD_APP_JS = `(function() {
   });
 
   document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && toolsMenu && !toolsMenu.hidden) {
+      closeToolsMenu();
+      if (toolsMenuBtn) toolsMenuBtn.focus();
+      return;
+    }
     if (e.key === 'Escape' && backupMenu && !backupMenu.hidden) {
       closeBackupMenu();
       backupMenuBtn.focus();
@@ -5291,7 +5504,7 @@ export const DASHBOARD_APP_JS = `(function() {
       urlInput.focus();
     } else if (e.key === '?') {
       e.preventDefault();
-      lastTriggerEl = shortcutsBtn;
+      lastTriggerEl = toolsMenuBtn || shortcutsBtn;
       openShortcutsModal();
     }
   });
@@ -5347,21 +5560,43 @@ export const DASHBOARD_APP_JS = `(function() {
     renderLinksView();
   });
 
+  function closeToolsMenu() {
+    if (!toolsMenu || !toolsMenuBtn) return;
+    toolsMenu.hidden = true;
+    toolsMenuBtn.setAttribute('aria-expanded', 'false');
+  }
+
   function closeBackupMenu() {
     if (!backupMenu || !backupMenuBtn) return;
     backupMenu.hidden = true;
     backupMenuBtn.setAttribute('aria-expanded', 'false');
   }
 
+  if (toolsMenuBtn && toolsMenu) {
+    toolsMenuBtn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      closeBackupMenu();
+      var nextOpen = toolsMenu.hidden;
+      toolsMenu.hidden = !nextOpen;
+      toolsMenuBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+    });
+    document.addEventListener('click', function(e) {
+      if (!toolsMenu.hidden && !toolsMenu.contains(e.target) && !toolsMenuBtn.contains(e.target)) {
+        closeToolsMenu();
+      }
+    });
+  }
+
   if (backupMenuBtn && backupMenu) {
     backupMenuBtn.addEventListener('click', function(e) {
       e.stopPropagation();
+      closeToolsMenu();
       var nextOpen = backupMenu.hidden;
       backupMenu.hidden = !nextOpen;
       backupMenuBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
     });
     document.addEventListener('click', function(e) {
-      if (!backupMenu.hidden && !backupMenu.contains(e.target) && e.target !== backupMenuBtn) {
+      if (!backupMenu.hidden && !backupMenu.contains(e.target) && !backupMenuBtn.contains(e.target)) {
         closeBackupMenu();
       }
     });
@@ -5726,7 +5961,8 @@ export const DASHBOARD_APP_JS = `(function() {
   }
 
   shortcutsBtn.addEventListener('click', function() {
-    lastTriggerEl = shortcutsBtn;
+    closeToolsMenu();
+    lastTriggerEl = toolsMenuBtn || shortcutsBtn;
     openShortcutsModal();
   });
 
@@ -6069,21 +6305,24 @@ export const DASHBOARD_APP_JS = `(function() {
 
   if (apiKeysBtn) {
     apiKeysBtn.addEventListener('click', function() {
-      lastTriggerEl = apiKeysBtn;
+      closeToolsMenu();
+      lastTriggerEl = toolsMenuBtn || apiKeysBtn;
       openApiKeysModal();
     });
   }
 
   if (auditLogBtn) {
     auditLogBtn.addEventListener('click', function() {
-      lastTriggerEl = auditLogBtn;
+      closeToolsMenu();
+      lastTriggerEl = toolsMenuBtn || auditLogBtn;
       openAuditModal();
     });
   }
 
   if (liveStreamBtn) {
     liveStreamBtn.addEventListener('click', function() {
-      lastTriggerEl = liveStreamBtn;
+      closeToolsMenu();
+      lastTriggerEl = toolsMenuBtn || liveStreamBtn;
       openLiveStreamModal();
     });
   }
@@ -6514,7 +6753,7 @@ export const DASHBOARD_APP_JS = `(function() {
               '</div>' +
               '<div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">' +
                 '<span style="font-family:var(--font-mono);color:var(--text-muted);white-space:nowrap;">' + escapeHtml(String(item.latencyMs || 0)) + 'ms</span>' +
-                '<button type="button" class="btn btn-secondary btn-sm webhook-replay-btn" data-delivery-id="' + escapeHtml(item.id || '') + '"' + replayDisabled + ' style="min-height:36px;padding:0 10px;">Retry</button>' +
+                '<button type="button" class="btn btn-secondary btn-sm webhook-replay-btn" data-delivery-id="' + escapeHtml(item.id || '') + '"' + replayDisabled + ' style="min-height:40px;padding:0 12px;">Retry</button>' +
               '</div>' +
             '</div>';
         }
@@ -6655,7 +6894,8 @@ export const DASHBOARD_APP_JS = `(function() {
   }
 
   webhooksBtn.addEventListener('click', function() {
-    lastTriggerEl = webhooksBtn;
+    closeToolsMenu();
+    lastTriggerEl = toolsMenuBtn || webhooksBtn;
     openWebhooksModal();
   });
 
